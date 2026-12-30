@@ -117,7 +117,7 @@ RETA_SOCIETARIO_MIN = {2025: "1000", 2026: "1424.40"}
 TARIFA_PLANA = 80_00
 
 # SL Impuesto sobre Sociedades (kb/sociedad-limitada.md)
-IS_GENERAL = D("25")
+IS_GENERAL = D(25)
 
 
 def _known(table: dict, year: int):
@@ -665,7 +665,7 @@ def forms_130(con, s, year) -> list:
         c13 = red
         c14 = c12 - c13
         c15 = min(max(c14, 0), neg19)
-        c17 = c19 = c14 - c15
+        c19 = c14 - c15
         neg19 = neg19 - c15 + (-c19 if c19 < 0 and q < 4 else 0)
         prev7 += max(c07, 0)
         notes = []
@@ -851,7 +851,7 @@ def reta_days(s, year) -> tuple[int, int]:
 
 def reg_months(s, year) -> D:
     """Regularizable liquidation months in `year`; a partial month counts by its days."""
-    total_d, reg_d = reta_days(s, year)
+    _total_d, reg_d = reta_days(s, year)
     if not reg_d:
         return D(0)
     start = date(year, 12, 31) - timedelta(days=reg_d - 1)
@@ -1381,7 +1381,7 @@ def duties(con, s, year) -> tuple[list, list]:
         "Cuentas": _("SL обязана сдать годовую отчётность."),
         "RETA": _("Вы в RETA с {date}.").format(date=s.get("reta_start")),
     }
-    out = [dict(modelo=m, what=_(DUTY_INFO[m][0]), when=_(DUTY_INFO[m][1]), why=why[m], ids=for_year_ids(m, year)) for m in have if m in DUTY_INFO]
+    out = [{"modelo": m, "what": _(DUTY_INFO[m][0]), "when": _(DUTY_INFO[m][1]), "why": why[m], "ids": for_year_ids(m, year)} for m in have if m in DUTY_INFO]
     no = []
     if "130" not in have:
         if reg == "beckham":
@@ -1426,7 +1426,7 @@ def duties(con, s, year) -> tuple[list, list]:
         no.append(("111", _("Вы не платили вознаграждений, с которых надо удерживать IRPF."), []))
     if "115" not in have:
         no.append(("115", _("В {year} нет расходов на аренду, с которых вы удержали 19 %.").format(year=year), ["rirpf-100"]))
-    return out, [dict(modelo=m, what=_(DUTY_INFO[m][0]), why=w, ids=i) for m, w, i in no]
+    return out, [{"modelo": m, "what": _(DUTY_INFO[m][0]), "why": w, "ids": i} for m, w, i in no]
 
 
 def for_year_ids(modelo, year) -> list:

@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 from . import core, db, i18n, rules, sede, tax, web
 from . import sources as legal
-from .i18n import _, N_
+from .i18n import N_, _
 from .web import BOX_RU, SEDE
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")  # 2026-07-28 clients probe server/discover, get -32601, fall back here
@@ -350,7 +350,7 @@ class Gestor:
     def _forms(self, con, s, year):
         filed = {(r["modelo"], r["period"]): r for r in con.execute("SELECT * FROM filings WHERE year = ?", (year,))}
         today, books = date.today().isoformat(), bool(tax.sales(con, year) or tax.purchases(con, year))  # web.stamp's rule
-        for _, fs in tax.forms(con, s, year):
+        for _title, fs in tax.forms(con, s, year):
             for f in fs:
                 done = filed.get((f["modelo"], f["period"]))
                 status = "filed" if done else "not open yet" if today < f["opens"] else "open" if today <= f["deadline"] else "late" if books else "no books"
@@ -472,7 +472,7 @@ class Gestor:
             return {"id": web.save_expense(req, id)}
 
     def expense_delete(self, id, profile=None):
-        with self._profile(profile) as (con, s):
+        with self._profile(profile) as (con, _s):
             if not con.execute("SELECT 1 FROM expenses WHERE id = ?", (id,)).fetchone():
                 raise ValueError(f"no expense {id}")
             web.delete_expense(con, self.data, id)
@@ -658,7 +658,7 @@ def handle(g: Gestor, msg: dict):
             data = contextvars.copy_context().run(getattr(g, name), **args)
         except web.NotFound:
             return {"content": [{"type": "text", "text": "error: not found (check the ids with `books`)"}], "isError": True}
-        except Exception as e:  # a bad argument must not kill the server for the rest of the session
+        except Exception as e:  # noqa: BLE001 - a bad argument must not kill the server for the rest of the session
             return {"content": [{"type": "text", "text": f"error: {e}"}], "isError": True}
         return {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}], "structuredContent": data}
     raise LookupError(method)
@@ -684,7 +684,7 @@ def serve(g: Gestor, rx=sys.stdin, tx=sys.stdout):
                     reply = {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": f"method not found: {msg.get('method')}"}}
                 except ValueError as e:
                     reply = {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": str(e)}}
-                except Exception as e:  # one bad request must not end the session
+                except Exception as e:  # noqa: BLE001 - one bad request must not end the session
                     reply = {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32603, "message": f"{type(e).__name__}: {e}"}}
         tx.write(json.dumps(reply, ensure_ascii=False) + "\n")
         tx.flush()

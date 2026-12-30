@@ -68,10 +68,10 @@ class IrpfGeneral(unittest.TestCase):
         con, s = setup(residence=[{"from": "2020-01-01", "region": "valencia"}])
         year_2025_example(con)
         invoice(con, client(con, "US"), "2024-06-01", "40000", "extra_eu", number=99)
-        f100 = [f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100"][0]
+        f100 = next(f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100")
         self.assertEqual(f100["result"], 1253805)  # nothing filed → nothing credited
         con.execute("INSERT INTO filings(modelo, year, period, filed_on, amount_cents) VALUES ('130', 2025, '1T', '2025-04-15', 239400)")
-        f100 = [f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100"][0]
+        f100 = next(f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100")
         self.assertEqual(f100["result"], 1253805 - 239400)
 
     def test_asturias_published_fixed_quota(self):
@@ -120,7 +120,7 @@ class Beckham(unittest.TestCase):
 class Iva(unittest.TestCase):
     def test_303_1t_2026_example(self):
         """kb/iva-facturacion.md example 11: result 147,00 €."""
-        con, s = setup()
+        con, _s = setup()
         invoice(con, client(con, "DE"), "2026-01-20", "3000", "eu_b2b")
         invoice(con, client(con, "ES"), "2026-03-05", "2000", "es_b2b", vat=21, irpf=7)
         invoice(con, client(con, "ES", 0), "2026-03-20", "500", "es_b2c", vat=21)
@@ -141,7 +141,7 @@ class Iva(unittest.TestCase):
 
     def test_partial_deduction_keeps_full_base(self):
         """kb/iva-facturacion.md: vehicle lease 400 + 84, 50 % → base 400, cuota deducible 42."""
-        con, s = setup()
+        con, _s = setup()
         expense(con, "2026-01-05", "400", "travel", "domestic", "84", vat_pct=50)
         c = tax.form_303(con, 2026, 1, 0)[0]["c"]
         self.assertEqual((c["28"], c["29"]), (40000, 4200))

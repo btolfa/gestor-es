@@ -3,8 +3,8 @@
 import csv
 import io
 import json
-import re
 import mimetypes
+import re
 import secrets
 import urllib.request
 from datetime import date
@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, quote
 from . import core, db, i18n, rules, sources, tax
 from . import sede as sede_file
 from .core import fmt, fmt_num, invoice_number, parse_money
-from .i18n import _, N_
+from .i18n import N_, _
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 20 * 2**20  # bytes per request: receipts are photos and PDFs
@@ -249,7 +249,7 @@ document.addEventListener('click', e => document.querySelectorAll('details.me[op
 
 
 ISO_DATE = re.compile(r"(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])")
-TEXTAREA = re.compile(r"(<textarea.*?</textarea>)", re.S)
+TEXTAREA = re.compile(r"(<textarea.*?</textarea>)", re.DOTALL)
 
 
 def ru_dates(html: str) -> str:
@@ -263,7 +263,7 @@ def dm(iso: str) -> str:
     return f"{iso[8:10]}.{iso[5:7]}"
 
 
-HEADING_RE = re.compile(r'<h2 id="?([\w-]+)"?>(.*?)</h2>|<div class=band id="?([\w-]+)"?>(.*?)</div>', re.S)
+HEADING_RE = re.compile(r'<h2 id="?([\w-]+)"?>(.*?)</h2>|<div class=band id="?([\w-]+)"?>(.*?)</div>', re.DOTALL)
 YEARLY = ("/", "/taxes", "/invoices", "/expenses")
 
 
@@ -1150,9 +1150,9 @@ def save_expense(req, eid=None):
         "deductible_pct, vat_deductible_pct, withheld_cents"
     )
     if eid:
-        req.con.execute(f"UPDATE expenses SET ({cols}) = ({','.join('?' * len(vals))}) WHERE id = ?", vals + (eid,))
+        req.con.execute(f"UPDATE expenses SET ({cols}) = ({','.join('?' * len(vals))}) WHERE id = ?", vals + (eid,))  # noqa: S608 - cols is a constant, values are bound
     else:
-        eid = req.con.execute(f"INSERT INTO expenses ({cols}) VALUES ({','.join('?' * len(vals))})", vals).lastrowid
+        eid = req.con.execute(f"INSERT INTO expenses ({cols}) VALUES ({','.join('?' * len(vals))})", vals).lastrowid  # noqa: S608 - same
     if req.files.get("receipt") and req.files["receipt"][1]:
         name, data = req.files["receipt"]
         receipt = f"{day}-{secrets.token_hex(3)}-{re.sub(r'[^A-Za-z0-9._-]', '_', name)[-60:]}"

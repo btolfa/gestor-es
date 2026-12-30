@@ -27,7 +27,7 @@ class SpecTest(unittest.TestCase):
 
 
 class FieldTest(unittest.TestCase):
-    num = {"len": 17, "type": "N", "const": None, "desc": "x"}
+    num = {"len": 17, "type": "N", "const": None, "desc": "x"}  # noqa: RUF012 - never mutated
 
     def test_signed_amount_and_errors(self):
         self.assertEqual(sede.field(self.num, -11025), "N0000000000011025")
