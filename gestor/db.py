@@ -1,4 +1,5 @@
 """SQLite storage. One file per entity (autónomo or SL). Money is integer cents (EUR)."""
+
 import json
 import sqlite3
 from pathlib import Path
@@ -73,32 +74,32 @@ DEFAULT_SETTINGS = {
     "tax_id": "",
     "address": "",
     "email": "",
-    "phone": "",                 # 9 digits; goes into the 349 and 151 files
-    "lang": "",                  # interface language en | ru | es; empty = browser's (gestor/i18n.py)
-    "sex": "",                   # H | M, as in the certificado censal; 151 [04]
-    "birth_date": "",            # ISO; 151 [05]
-    "iae": "",                   # epígrafe IAE, e.g. 763 (programadores y analistas); 151 [11]
+    "phone": "",  # 9 digits; goes into the 349 and 151 files
+    "lang": "",  # interface language en | ru | es; empty = browser's (gestor/i18n.py)
+    "sex": "",  # H | M, as in the certificado censal; 151 [04]
+    "birth_date": "",  # ISO; 151 [05]
+    "iae": "",  # epígrafe IAE, e.g. 763 (programadores y analistas); 151 [11]
     "iban": "",
-    "kind": "autonomo",          # autonomo | sl
-    "visa": "nomada_digital",    # emprendedor | nomada_digital | cuenta_propia | none; default: the most common case
-    "beckham_first_year": "",    # autónomo: first tax year under Beckham (regime lasts that year + 5)
-    "residence": [],             # [{"from": "2024-01-01", "region": "valencia"}, ...]
-    "activity_start": "",        # alta en Hacienda (036/037)
-    "reta_start": "",            # alta en RETA
-    "reta_base": 0,              # chosen monthly base, cents; 0 = minimum of the tramo
+    "kind": "autonomo",  # autonomo | sl
+    "visa": "nomada_digital",  # emprendedor | nomada_digital | cuenta_propia | none; default: the most common case
+    "beckham_first_year": "",  # autónomo: first tax year under Beckham (regime lasts that year + 5)
+    "residence": [],  # [{"from": "2024-01-01", "region": "valencia"}, ...]
+    "activity_start": "",  # alta en Hacienda (036/037)
+    "reta_start": "",  # alta en RETA
+    "reta_base": 0,  # chosen monthly base, cents; 0 = minimum of the tramo
     "tarifa_plana": False,
     "activity_kind": "profesional",  # profesional (IAE sección 2) | empresarial (sección 1)
-    "permit_until": "",          # residence permit expiry
-    "series": "A",               # invoice number template: 'FACT-{YYYY}-{NNNNN}', or a bare prefix 'A' → A2026-0001
-    "censo": [],                 # obligations with alta in the certificado censal: 303, 130, 111, 115, roi
-    "censo_date": "",            # date of that certificado; empty = not compared
+    "permit_until": "",  # residence permit expiry
+    "series": "A",  # invoice number template: 'FACT-{YYYY}-{NNNNN}', or a bare prefix 'A' → A2026-0001
+    "censo": [],  # obligations with alta in the certificado censal: 303, 130, 111, 115, roi
+    "censo_date": "",  # date of that certificado; empty = not compared
     "new_activity_irpf_7": False,  # 7% retención: year of start + 2 following years (profesionales)
-    "inicio_first_year": "",     # first year with positive net, if art. 32.3 conditions are met (20 % reduction)
-    "iva_carry": {},             # {"2027": cents} IVA a compensar brought into the year (4T not refunded)
-    "irnr_paid": {},             # {"2026-1T": cents} Modelo 210 paid voluntarily under Beckham, credited in 151
-    "sl_200_cuotas": {},         # {"2025": cents} base for 202 (40.2) from each filed Modelo 200
-    "sl_small_incn": True,       # SL: INCN < 1M (reduced IS scale)
-    "sl_emergente": False,       # SL: certified empresa emergente (Ley 28/2022)
+    "inicio_first_year": "",  # first year with positive net, if art. 32.3 conditions are met (20 % reduction)
+    "iva_carry": {},  # {"2027": cents} IVA a compensar brought into the year (4T not refunded)
+    "irnr_paid": {},  # {"2026-1T": cents} Modelo 210 paid voluntarily under Beckham, credited in 151
+    "sl_200_cuotas": {},  # {"2025": cents} base for 202 (40.2) from each filed Modelo 200
+    "sl_small_incn": True,  # SL: INCN < 1M (reduced IS scale)
+    "sl_emergente": False,  # SL: certified empresa emergente (Ley 28/2022)
     "sl_first_profit_year": "",  # SL: first period with positive base (15 % emergente window, 202 exemption)
 }
 

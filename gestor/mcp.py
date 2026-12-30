@@ -1,6 +1,7 @@
 """python3 -m gestor.mcp [--data DIR] [--entity main] — stdio MCP server: the person's own Claude Code / Codex works with gestor.
 It reads the returns, fills the questionnaire, clients, expenses and invoice drafts, marks returns filed, and helps fill the AEAT
 Sede form in the browser. It never issues an invoice, files or pays: issuing, signing and paying stay with the person."""
+
 import argparse
 import contextvars
 import json
@@ -19,8 +20,17 @@ from .web import BOX_RU, SEDE
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")  # 2026-07-28 clients probe server/discover, get -32601, fall back here
 DOCS = Path(__file__).resolve().parent.parent / "docs"
-UI_NAMES = ", ".join(" / ".join((i18n.CATALOG["en"][m], m, i18n.CATALOG["es"][m])) for m in (  # the interface's own words
-    N_("Обзор"), N_("Налоги"), N_("Счета"), N_("Расходы"), N_("Анкета"), N_("Выставить (присвоить номер)")))
+UI_NAMES = ", ".join(
+    " / ".join((i18n.CATALOG["en"][m], m, i18n.CATALOG["es"][m]))
+    for m in (  # the interface's own words
+        N_("Обзор"),
+        N_("Налоги"),
+        N_("Счета"),
+        N_("Расходы"),
+        N_("Анкета"),
+        N_("Выставить (присвоить номер)"),
+    )
+)
 
 INSTRUCTIONS = f"""gestor computes this person's Spanish tax returns (autónomo / SL). Numbers come only from these tools: never recompute
 or round them, never invent a casilla. Cite rules with the [[source-id]] the tools return. Talk to the person in their language
@@ -89,17 +99,28 @@ whether I prefer English, Russian or Spanish. End with two short lines on what e
 statement, keep invoices and expenses, help me fill the return in the Sede."""
 STATEMENT = """Check my bank statement against gestor: {file}. Follow the Bank statement steps from the gestor instructions. Talk
 to me in the language I use here; if I have not written anything yet, ask me first whether I prefer English, Russian or Spanish."""
-PROMPTS = [{"name": "start", "title": "Start with gestor",
-            "description": "First session: set up the profile step by step. Later: the nearest deadline and what it needs."},
-           {"name": "statement", "title": "Check a bank statement",
-            "description": "Match a bank statement with gestor: payments without an invoice, expenses without a factura; propose drafts.",
-            "arguments": [{"name": "file", "description": "path to the CSV or Excel export from the bank", "required": False}]}]
+PROMPTS = [
+    {
+        "name": "start",
+        "title": "Start with gestor",
+        "description": "First session: set up the profile step by step. Later: the nearest deadline and what it needs.",
+    },
+    {
+        "name": "statement",
+        "title": "Check a bank statement",
+        "description": "Match a bank statement with gestor: payments without an invoice, expenses without a factura; propose drafts.",
+        "arguments": [{"name": "file", "description": "path to the CSV or Excel export from the bank", "required": False}],
+    },
+]
 TEXTS = {"start": START, "statement": STATEMENT}
 
 S, I, N, B = {"type": "string"}, {"type": "integer"}, {"type": ["number", "string"]}, {"type": "boolean"}
 YEAR, ID = {"type": "integer", "description": "tax year, e.g. 2026"}, {"type": "integer", "description": "id from `books`; omit to create"}
-DECL = {"modelo": {"type": "string", "description": "303, 130, 349, 151, 390, 347, 100, 111, 115, 202, 200"}, "year": YEAR,
-        "period": {"type": "string", "description": "1T-4T for quarterly returns, 0A for annual ones"}}
+DECL = {
+    "modelo": {"type": "string", "description": "303, 130, 349, 151, 390, 347, 100, 111, 115, 202, 200"},
+    "year": YEAR,
+    "period": {"type": "string", "description": "1T-4T for quarterly returns, 0A for annual ones"},
+}
 AMOUNT = {"type": ["number", "string"], "description": "euros, e.g. 1234.56 or «1234,56»"}
 FIELDS_DOC = (
     "Questionnaire fields → value in the web form's format; only the given fields change. name, tax_id (NIE/NIF), address, "
@@ -108,82 +129,163 @@ FIELDS_DOC = (
     "inicio_first_year, sl_first_profit_year: YYYY; residence: lines «YYYY-MM-DD region», region one of " + "|".join(rules.REGIONS) + "; "
     "censo: space-separated obligations with ALTA in the certificado censal, of 303 130 111 115 roi; series: invoice number format, "
     "e.g. FACT-{YYYY}-{NNNNN}; activity_kind: profesional|empresarial; new_activity_irpf_7, tarifa_plana, sl_small_incn, "
-    "sl_emergente: true|false; reta_base: euros; iva_carry, sl_200_cuotas: lines «YYYY amount»; irnr_paid: lines «YYYY 1T amount».")
+    "sl_emergente: true|false; reta_base: euros; iva_carry, sl_200_cuotas: lines «YYYY amount»; irnr_paid: lines «YYYY 1T amount»."
+)
 
 
 def tool(name, description, props=None, required=(), read=False, profile=True):
-    props = dict(props or {}) | ({"profile": {"type": "string", "description": "profile name from `profiles`; default: the server's"}}
-                                 if profile else {})
-    t = {"name": name, "description": description,
-         "inputSchema": {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}}
+    props = dict(props or {}) | ({"profile": {"type": "string", "description": "profile name from `profiles`; default: the server's"}} if profile else {})
+    t = {
+        "name": name,
+        "description": description,
+        "inputSchema": {"type": "object", "properties": props, "required": list(required), "additionalProperties": False},
+    }
     return t | ({"annotations": {"readOnlyHint": True}} if read else {})
 
 
 TOOLS = [
-    tool("profiles", "Every profile: name, kind, regime, interface language, which questionnaire fields are still empty.",
-         read=True, profile=False),
-    tool("profile_create", "Create a new empty profile (a new database). Name: a-z 0-9 - _, e.g. «main» or «sl». `created` false: "
-         "that profile already existed and may be another person's; ask before writing into it.", {"name": S}, ["name"], profile=False),
-    tool("profile", "The questionnaire of a profile: every field with its current value, in the same format `profile_update` "
-         "takes, and the empty required fields.", read=True),
-    tool("profile_update", "Change questionnaire fields. " + FIELDS_DOC,
-         {"fields": {"type": "object", "description": "field → value"}}, ["fields"]),
-    tool("books", "Clients (all), and the invoices and expenses of a year, with ids for the save and delete tools. Invoice amounts "
-         "in EUR in Sede format; draft invoices have number null.", {"year": YEAR}, ["year"], read=True),
-    tool("client_save", "Create a client, or change the given fields of client `id`.",
-         {"id": ID, "name": S, "tax_id": {"type": "string", "description": "NIF / VAT ID / foreign tax id"},
-          "country": {"type": "string", "description": "ISO 2 letters, e.g. ES, DE, US"},
-          "is_business": {"type": "boolean", "description": "company or self-employed (true), private person (false)"},
-          "address": S, "email": S}),
-    tool("expense_save", "Create an expense, or change the given fields of expense `id` (IVA is recomputed when base, rate or kind "
-         "change and no IVA amount is given). The receipt file is attached in the web interface.",
-         {"id": ID, "date": {"type": "string", "description": "YYYY-MM-DD of the factura"}, "supplier": S, "supplier_tax_id": S,
-          "invoice_ref": {"type": "string", "description": "the supplier's factura number"}, "description": S,
-          "category": {"type": "string", "description": "|".join(rules.EXPENSE_CATEGORIES)},
-          "vat_kind": {"type": "string", "description": "|".join(rules.VAT_KINDS) + "; default domestic"},
-          "base": AMOUNT, "vat_rate": {"type": ["number", "string"], "description": "IVA %, e.g. 21"},
-          "vat": AMOUNT | {"description": "IVA in euros; default base × rate"},
-          "deductible_pct": {"type": ["number", "string"], "description": "% for income tax; default by category"},
-          "vat_deductible_pct": {"type": ["number", "string"], "description": "% of IVA deductible; default by category"},
-          "withheld": AMOUNT | {"description": "retención the person withheld from the supplier (→ 111 / 115)"}},
-         ["date", "supplier", "category", "base"]),
+    tool("profiles", "Every profile: name, kind, regime, interface language, which questionnaire fields are still empty.", read=True, profile=False),
+    tool(
+        "profile_create",
+        "Create a new empty profile (a new database). Name: a-z 0-9 - _, e.g. «main» or «sl». `created` false: "
+        "that profile already existed and may be another person's; ask before writing into it.",
+        {"name": S},
+        ["name"],
+        profile=False,
+    ),
+    tool(
+        "profile",
+        "The questionnaire of a profile: every field with its current value, in the same format `profile_update` takes, and the empty required fields.",
+        read=True,
+    ),
+    tool("profile_update", "Change questionnaire fields. " + FIELDS_DOC, {"fields": {"type": "object", "description": "field → value"}}, ["fields"]),
+    tool(
+        "books",
+        "Clients (all), and the invoices and expenses of a year, with ids for the save and delete tools. Invoice amounts "
+        "in EUR in Sede format; draft invoices have number null.",
+        {"year": YEAR},
+        ["year"],
+        read=True,
+    ),
+    tool(
+        "client_save",
+        "Create a client, or change the given fields of client `id`.",
+        {
+            "id": ID,
+            "name": S,
+            "tax_id": {"type": "string", "description": "NIF / VAT ID / foreign tax id"},
+            "country": {"type": "string", "description": "ISO 2 letters, e.g. ES, DE, US"},
+            "is_business": {"type": "boolean", "description": "company or self-employed (true), private person (false)"},
+            "address": S,
+            "email": S,
+        },
+    ),
+    tool(
+        "expense_save",
+        "Create an expense, or change the given fields of expense `id` (IVA is recomputed when base, rate or kind "
+        "change and no IVA amount is given). The receipt file is attached in the web interface.",
+        {
+            "id": ID,
+            "date": {"type": "string", "description": "YYYY-MM-DD of the factura"},
+            "supplier": S,
+            "supplier_tax_id": S,
+            "invoice_ref": {"type": "string", "description": "the supplier's factura number"},
+            "description": S,
+            "category": {"type": "string", "description": "|".join(rules.EXPENSE_CATEGORIES)},
+            "vat_kind": {"type": "string", "description": "|".join(rules.VAT_KINDS) + "; default domestic"},
+            "base": AMOUNT,
+            "vat_rate": {"type": ["number", "string"], "description": "IVA %, e.g. 21"},
+            "vat": AMOUNT | {"description": "IVA in euros; default base × rate"},
+            "deductible_pct": {"type": ["number", "string"], "description": "% for income tax; default by category"},
+            "vat_deductible_pct": {"type": ["number", "string"], "description": "% of IVA deductible; default by category"},
+            "withheld": AMOUNT | {"description": "retención the person withheld from the supplier (→ 111 / 115)"},
+        },
+        ["date", "supplier", "category", "base"],
+    ),
     tool("expense_delete", "Delete expense `id` and its receipt file.", {"id": I}, ["id"]),
-    tool("invoice_draft_save", "Create an invoice draft, or replace draft `id` with these values. Never issues: the number is given "
-         "when the person issues the draft in the web interface. Empty treatment, vat_rate, irpf_rate: gestor chooses by the client.",
-         {"id": ID, "client_id": I, "issue_date": {"type": "string", "description": "YYYY-MM-DD"},
-          "operation_date": {"type": "string", "description": "YYYY-MM-DD if different from the issue date"},
-          "currency": {"type": "string", "description": "|".join(rules.CURRENCIES) + "; default EUR"},
-          "fx_rate": {"type": ["number", "string"], "description": "currency units per 1 EUR; empty: ECB rate"},
-          "treatment": {"type": "string", "description": "|".join(rules.TREATMENTS)},
-          "vat_rate": N, "irpf_rate": N, "notes": S,
-          "lines": {"type": "array", "maxItems": 5, "items": {"type": "object", "additionalProperties": False, "required": ["description", "price"],
-                    "properties": {"description": S, "quantity": N, "price": AMOUNT | {"description": "unit price in the invoice currency"}}}}},
-         ["client_id", "issue_date", "lines"]),
+    tool(
+        "invoice_draft_save",
+        "Create an invoice draft, or replace draft `id` with these values. Never issues: the number is given "
+        "when the person issues the draft in the web interface. Empty treatment, vat_rate, irpf_rate: gestor chooses by the client.",
+        {
+            "id": ID,
+            "client_id": I,
+            "issue_date": {"type": "string", "description": "YYYY-MM-DD"},
+            "operation_date": {"type": "string", "description": "YYYY-MM-DD if different from the issue date"},
+            "currency": {"type": "string", "description": "|".join(rules.CURRENCIES) + "; default EUR"},
+            "fx_rate": {"type": ["number", "string"], "description": "currency units per 1 EUR; empty: ECB rate"},
+            "treatment": {"type": "string", "description": "|".join(rules.TREATMENTS)},
+            "vat_rate": N,
+            "irpf_rate": N,
+            "notes": S,
+            "lines": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["description", "price"],
+                    "properties": {"description": S, "quantity": N, "price": AMOUNT | {"description": "unit price in the invoice currency"}},
+                },
+            },
+        },
+        ["client_id", "issue_date", "lines"],
+    ),
     tool("invoice_draft_delete", "Delete invoice draft `id`. Issued invoices cannot be deleted.", {"id": I}, ["id"]),
-    tool("declarations", "All returns of a year with deadline, result and status: filed / open / late / not open yet / no books "
-         "(deadline passed, but gestor has no invoices or expenses for that year, so it cannot tell whether one was missed). "
-         "While the questionnaire is incomplete: `profile_incomplete` with the empty fields and only upcoming deadlines, no amounts.",
-         {"year": YEAR}, ["year"], read=True),
-    tool("declaration", "One return for the Sede: every casilla (Spanish label as in the Sede form, a plain label in the person's "
-         "interface language below, none in Spanish, value in Sede format), notes with sources, status, Sede link and, for "
-         "130/303/349/151, an import file written to disk.", DECL, ["modelo", "year", "period"]),
-    tool("filing_mark", "Mark a return filed, with what the Sede justificante says.",
-         DECL | {"filed_on": {"type": "string", "description": "YYYY-MM-DD; default today"},
-                 "amount": AMOUNT | {"description": "result as filed, negative for a refund"},
-                 "reference": {"type": "string", "description": "CSV / justificante number"}},
-         ["modelo", "year", "period", "amount"]),
+    tool(
+        "declarations",
+        "All returns of a year with deadline, result and status: filed / open / late / not open yet / no books "
+        "(deadline passed, but gestor has no invoices or expenses for that year, so it cannot tell whether one was missed). "
+        "While the questionnaire is incomplete: `profile_incomplete` with the empty fields and only upcoming deadlines, no amounts.",
+        {"year": YEAR},
+        ["year"],
+        read=True,
+    ),
+    tool(
+        "declaration",
+        "One return for the Sede: every casilla (Spanish label as in the Sede form, a plain label in the person's "
+        "interface language below, none in Spanish, value in Sede format), notes with sources, status, Sede link and, for "
+        "130/303/349/151, an import file written to disk.",
+        DECL,
+        ["modelo", "year", "period"],
+    ),
+    tool(
+        "filing_mark",
+        "Mark a return filed, with what the Sede justificante says.",
+        DECL
+        | {
+            "filed_on": {"type": "string", "description": "YYYY-MM-DD; default today"},
+            "amount": AMOUNT | {"description": "result as filed, negative for a refund"},
+            "reference": {"type": "string", "description": "CSV / justificante number"},
+        },
+        ["modelo", "year", "period", "amount"],
+    ),
     tool("filing_unmark", "Remove the filed mark of a return.", DECL, ["modelo", "year", "period"]),
-    tool("situation", "Call first for any question about this person's Spanish taxes: which returns they file or not, why, "
-         "risks. How gestor understands this person in a year, as on the Profile page: regime and region, the returns "
-         "they file with the reason from their data, the returns they do not file and why, warnings (visa, Beckham, deadlines, "
-         "Verifactu), differences with the certificado censal, and the rules behind their numbers that are interpretation or "
-         "disputed. Every reason and warning cites [[source-id]]s: open them with `sources`.", {"year": YEAR}, ["year"], read=True),
-    tool("sources", "Legal source cards by id, in the person's language: reference, title, gist, the Spanish original quote, its "
-         "translation, status (verified / interpretation / disputed) with the reason, link, practice ids, date checked.",
-         {"ids": {"type": "array", "items": {"type": "string"}, "description": "ids from [[...]] citations or `sources` lists"}},
-         ["ids"], read=True),
-    tool("invoice_paid", "Set the payment date of an issued invoice, for example after matching it with the bank statement.",
-         {"id": I, "paid_date": {"type": "string", "description": "YYYY-MM-DD; default today"}}, ["id"]),
+    tool(
+        "situation",
+        "Call first for any question about this person's Spanish taxes: which returns they file or not, why, "
+        "risks. How gestor understands this person in a year, as on the Profile page: regime and region, the returns "
+        "they file with the reason from their data, the returns they do not file and why, warnings (visa, Beckham, deadlines, "
+        "Verifactu), differences with the certificado censal, and the rules behind their numbers that are interpretation or "
+        "disputed. Every reason and warning cites [[source-id]]s: open them with `sources`.",
+        {"year": YEAR},
+        ["year"],
+        read=True,
+    ),
+    tool(
+        "sources",
+        "Legal source cards by id, in the person's language: reference, title, gist, the Spanish original quote, its "
+        "translation, status (verified / interpretation / disputed) with the reason, link, practice ids, date checked.",
+        {"ids": {"type": "array", "items": {"type": "string"}, "description": "ids from [[...]] citations or `sources` lists"}},
+        ["ids"],
+        read=True,
+    ),
+    tool(
+        "invoice_paid",
+        "Set the payment date of an issued invoice, for example after matching it with the bank statement.",
+        {"id": I, "paid_date": {"type": "string", "description": "YYYY-MM-DD; default today"}},
+        ["id"],
+    ),
 ]
 SCHEMAS = {t["name"]: t["inputSchema"] for t in TOOLS}
 
@@ -213,9 +315,14 @@ def form(fields: dict) -> dict:
 
 def as_form(s: dict) -> dict:
     """The questionnaire in the shapes `profile_update` takes, so what `profile` returns can be written back unchanged."""
-    return s | {"residence": "\n".join(f"{r['from']} {r['region']}" for r in s["residence"]),
-                "reta_base": core.fmt_num(s["reta_base"]) if s.get("reta_base") else ""} | {
-        k: web.year_amounts_text(s[k]) for k in ("iva_carry", "sl_200_cuotas", "irnr_paid")}
+    return (
+        s
+        | {
+            "residence": "\n".join(f"{r['from']} {r['region']}" for r in s["residence"]),
+            "reta_base": core.fmt_num(s["reta_base"]) if s.get("reta_base") else "",
+        }
+        | {k: web.year_amounts_text(s[k]) for k in ("iva_carry", "sl_200_cuotas", "irnr_paid")}
+    )
 
 
 class Gestor:
@@ -246,16 +353,24 @@ class Gestor:
         for _, fs in tax.forms(con, s, year):
             for f in fs:
                 done = filed.get((f["modelo"], f["period"]))
-                status = ("filed" if done else "not open yet" if today < f["opens"] else "open" if today <= f["deadline"]
-                          else "late" if books else "no books")
+                status = "filed" if done else "not open yet" if today < f["opens"] else "open" if today <= f["deadline"] else "late" if books else "no books"
                 yield f, done, status
 
     def profiles(self):
         out = []
         for p in sorted(p for p in self.data.glob("*.db") if re.fullmatch(r"[a-z0-9_-]+", p.stem)):  # other .db files are not profiles
             with self._profile(p.stem) as (_con, s):
-                out.append({"profile": p.stem, "default": p.stem == self.entity, "name": s["name"], "kind": s["kind"],
-                            "regime": tax.regime_label(s, date.today().year), "lang": s["lang"], "incomplete": web.missing_fields(s)})
+                out.append(
+                    {
+                        "profile": p.stem,
+                        "default": p.stem == self.entity,
+                        "name": s["name"],
+                        "kind": s["kind"],
+                        "regime": tax.regime_label(s, date.today().year),
+                        "lang": s["lang"],
+                        "incomplete": web.missing_fields(s),
+                    }
+                )
         return {"profiles": out}
 
     def profile_create(self, name):
@@ -281,21 +396,43 @@ class Gestor:
 
     def _invoice(self, con, inv):
         a = core.invoice_amounts(con, inv)
-        return {k: inv[k] for k in ("id", "client_id", "issue_date", "operation_date", "currency", "fx_rate", "treatment", "vat_rate",
-                                    "irpf_rate", "notes", "paid_date", "rectifies_id")} | {
+        return {
+            k: inv[k]
+            for k in (
+                "id",
+                "client_id",
+                "issue_date",
+                "operation_date",
+                "currency",
+                "fx_rate",
+                "treatment",
+                "vat_rate",
+                "irpf_rate",
+                "notes",
+                "paid_date",
+                "rectifies_id",
+            )
+        } | {
             "number": core.invoice_number(inv) if inv["number"] else None,
-            "lines": [{"description": l["description"], "quantity": l["quantity"], "price": es(l["unit_price_cents"])}
-                      for l in db.invoice_lines(con, inv["id"])],
-            "base_eur": es(a["base_eur"]), "vat_eur": es(a["vat_eur"]), "irpf_eur": es(a["irpf_eur"]), "total_eur": es(a["total_eur"])}
+            "lines": [
+                {"description": l["description"], "quantity": l["quantity"], "price": es(l["unit_price_cents"])} for l in db.invoice_lines(con, inv["id"])
+            ],
+            "base_eur": es(a["base_eur"]),
+            "vat_eur": es(a["vat_eur"]),
+            "irpf_eur": es(a["irpf_eur"]),
+            "total_eur": es(a["total_eur"]),
+        }
 
     def books(self, year, profile=None):
         with self._profile(profile) as (con, _s):
             y = str(year)
-            return {"clients": [dict(c) for c in con.execute("SELECT * FROM clients ORDER BY name")],
-                    "invoices": [self._invoice(con, i) for i in
-                                 con.execute("SELECT * FROM invoices WHERE substr(issue_date, 1, 4) = ? ORDER BY issue_date, id", (y,))],
-                    "expenses": [dict(e) for e in
-                                 con.execute("SELECT * FROM expenses WHERE substr(date, 1, 4) = ? ORDER BY date, id", (y,))]}
+            return {
+                "clients": [dict(c) for c in con.execute("SELECT * FROM clients ORDER BY name")],
+                "invoices": [
+                    self._invoice(con, i) for i in con.execute("SELECT * FROM invoices WHERE substr(issue_date, 1, 4) = ? ORDER BY issue_date, id", (y,))
+                ],
+                "expenses": [dict(e) for e in con.execute("SELECT * FROM expenses WHERE substr(date, 1, 4) = ? ORDER BY date, id", (y,))],
+            }
 
     def client_save(self, id=None, profile=None, **fields):
         with self._profile(profile) as (con, _s):
@@ -312,8 +449,21 @@ class Gestor:
                 old = con.execute("SELECT * FROM expenses WHERE id = ?", (id,)).fetchone()
                 if not old:
                     raise ValueError(f"no expense {id}")
-                keep = {k: old[k] for k in ("date", "supplier", "supplier_tax_id", "invoice_ref", "description", "category", "vat_kind",
-                                            "vat_rate", "deductible_pct", "vat_deductible_pct")}
+                keep = {
+                    k: old[k]
+                    for k in (
+                        "date",
+                        "supplier",
+                        "supplier_tax_id",
+                        "invoice_ref",
+                        "description",
+                        "category",
+                        "vat_kind",
+                        "vat_rate",
+                        "deductible_pct",
+                        "vat_deductible_pct",
+                    )
+                }
                 keep |= {"base": core.fmt_num(old["base_cents"]), "withheld": core.fmt_num(old["withheld_cents"])}
                 if not fields.keys() & {"base", "vat_rate", "vat_kind"}:
                     keep["vat"] = core.fmt_num(old["vat_cents"])
@@ -349,12 +499,13 @@ class Gestor:
     def declarations(self, year, profile=None):
         with self._profile(profile) as (con, s):
             missing, today = web.missing_fields(s), date.today().isoformat()
-            rows = [({"modelo": f["modelo"], "period": f["period"], "title": f["title"], "opens": f["opens"], "deadline": f["deadline"]},
-                     f, st) for f, _done, st in self._forms(con, s, year)]
+            rows = [
+                ({"modelo": f["modelo"], "period": f["period"], "title": f["title"], "opens": f["opens"], "deadline": f["deadline"]}, f, st)
+                for f, _done, st in self._forms(con, s, year)
+            ]
             if missing:  # default settings: the calendar is generic, amounts and «late» would be invented
                 return {"profile_incomplete": missing, "declarations": [r for r, f, _st in rows if f["deadline"] >= today]}
-            return {"regime": tax.regime_label(s, year),
-                    "declarations": [r | {"result": es(f["result"]), "status": st} for r, f, st in rows]}
+            return {"regime": tax.regime_label(s, year), "declarations": [r | {"result": es(f["result"]), "status": st} for r, f, st in rows]}
 
     def _one(self, con, s, modelo, year, period):
         if missing := web.missing_fields(s):
@@ -368,11 +519,21 @@ class Gestor:
         with self._profile(profile) as (con, s):
             f, done, status = self._one(con, s, modelo, year, period)
             plain = {} if i18n.current.get() == "es" else {_(k): _(v) for k, v in BOX_RU.items()}
-            out = {"modelo": modelo, "year": year, "period": period, "title": f["title"], "opens": f["opens"], "deadline": f["deadline"],
-                   "status": status, "result": es(f["result"]), "result_cents": f["result"],
-                   "casillas": [{"casilla": c, "label_es": label, "label": plain.get(label, ""), "value": es(v), "cents": v}
-                                for c, label, v in f["boxes"]],
-                   "notes": [n for n in f.get("notes", []) if n], "sources": f.get("sources", []), "sede_url": SEDE.get(modelo, "")}
+            out = {
+                "modelo": modelo,
+                "year": year,
+                "period": period,
+                "title": f["title"],
+                "opens": f["opens"],
+                "deadline": f["deadline"],
+                "status": status,
+                "result": es(f["result"]),
+                "result_cents": f["result"],
+                "casillas": [{"casilla": c, "label_es": label, "label": plain.get(label, ""), "value": es(v), "cents": v} for c, label, v in f["boxes"]],
+                "notes": [n for n in f.get("notes", []) if n],
+                "sources": f.get("sources", []),
+                "sede_url": SEDE.get(modelo, ""),
+            }
             if done:
                 out["filed"] = {"on": done["filed_on"], "amount": es(done["amount_cents"] or 0), "csv": done["reference"]}
             if sede.available(f):
@@ -388,8 +549,7 @@ class Gestor:
     def filing_mark(self, modelo, year, period, amount, filed_on="", reference="", profile=None):
         with self._profile(profile) as (con, s):
             self._one(con, s, modelo, year, period)
-            web.save_filing(con, {"modelo": modelo, "year": year, "period": period, "filed_on": filed_on, "amount": text(amount, True),
-                                  "reference": reference})
+            web.save_filing(con, {"modelo": modelo, "year": year, "period": period, "filed_on": filed_on, "amount": text(amount, True), "reference": reference})
             return {"filed": {"modelo": modelo, "year": year, "period": period}}
 
     def filing_unmark(self, modelo, year, period, profile=None):
@@ -403,11 +563,18 @@ class Gestor:
                 return {"profile_incomplete": missing}
             have, no = tax.duties(con, s, year)
             row = lambda d: {"modelo": d["modelo"], "what": d["what"], "when": d.get("when", ""), "why": d["why"], "sources": d["ids"]}
-            return {"regime": tax.regime_label(s, year), "region": tax.region_for_year(s, year),
-                    "warnings": tax.warnings(con, s, year), "censo_differences": web.censo_mismatches(s, have),
-                    "files": [row(d) for d in have], "does_not_file": [row(d) for d in no],
-                    "doubtful_rules": [{"id": e["id"], "ref": e.get("ref", ""), "status": e["status"],
-                                        "why": i18n.src(e, "status_note")} for e in web.doubtful(con, s, year, have + no)]}
+            return {
+                "regime": tax.regime_label(s, year),
+                "region": tax.region_for_year(s, year),
+                "warnings": tax.warnings(con, s, year),
+                "censo_differences": web.censo_mismatches(s, have),
+                "files": [row(d) for d in have],
+                "does_not_file": [row(d) for d in no],
+                "doubtful_rules": [
+                    {"id": e["id"], "ref": e.get("ref", ""), "status": e["status"], "why": i18n.src(e, "status_note")}
+                    for e in web.doubtful(con, s, year, have + no)
+                ],
+            }
 
     def sources(self, ids, profile=None):
         try:
@@ -418,12 +585,26 @@ class Gestor:
         out = []
         for sid in ids:
             e = legal.get(sid)
-            out.append({"id": sid, "error": "unknown source id"} if not e else {
-                "id": sid, "ref": e.get("ref", ""), "kind": e.get("kind", ""), "status": e.get("status", ""),
-                "title": i18n.src(e, "title"), "summary": i18n.src(e, "summary"), "quote_es": e.get("quote_es", ""),
-                "quote": i18n.src(e, "quote"), "status_note": i18n.src(e, "status_note"), "url": e.get("url", ""),
-                "practice": e.get("practice", []), "checked": e.get("checked", ""),
-                "valid_from": e.get("valid_from", ""), "valid_to": e.get("valid_to", "")})
+            out.append(
+                {"id": sid, "error": "unknown source id"}
+                if not e
+                else {
+                    "id": sid,
+                    "ref": e.get("ref", ""),
+                    "kind": e.get("kind", ""),
+                    "status": e.get("status", ""),
+                    "title": i18n.src(e, "title"),
+                    "summary": i18n.src(e, "summary"),
+                    "quote_es": e.get("quote_es", ""),
+                    "quote": i18n.src(e, "quote"),
+                    "status_note": i18n.src(e, "status_note"),
+                    "url": e.get("url", ""),
+                    "practice": e.get("practice", []),
+                    "checked": e.get("checked", ""),
+                    "valid_from": e.get("valid_from", ""),
+                    "valid_to": e.get("valid_to", ""),
+                }
+            )
         return {"sources": out}
 
     def invoice_paid(self, id, paid_date="", profile=None):
@@ -438,8 +619,12 @@ def handle(g: Gestor, msg: dict):
     method, p = msg.get("method"), msg.get("params") if isinstance(msg.get("params"), dict) else {}
     if method == "initialize":
         asked = p.get("protocolVersion")
-        return {"protocolVersion": asked if asked in VERSIONS else VERSIONS[0], "capabilities": {"tools": {}, "prompts": {}},
-                "serverInfo": {"name": "gestor", "version": "2"}, "instructions": INSTRUCTIONS}
+        return {
+            "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
+            "capabilities": {"tools": {}, "prompts": {}},
+            "serverInfo": {"name": "gestor", "version": "2"},
+            "instructions": INSTRUCTIONS,
+        }
     if method == "ping":
         return {}
     if method == "tools/list":
@@ -449,10 +634,11 @@ def handle(g: Gestor, msg: dict):
     if method == "prompts/get":
         if (name := p.get("name")) not in TEXTS:
             raise ValueError(f"unknown prompt {name}")
-        file = (p.get("arguments") if isinstance(p.get("arguments"), dict) else {}).get("file") or "ask me for the file first (CSV or Excel export from the bank)"
+        file = (p.get("arguments") if isinstance(p.get("arguments"), dict) else {}).get(
+            "file"
+        ) or "ask me for the file first (CSV or Excel export from the bank)"
         prompt = next(x for x in PROMPTS if x["name"] == name)
-        return {"description": prompt["description"],
-                "messages": [{"role": "user", "content": {"type": "text", "text": TEXTS[name].format(file=file)}}]}
+        return {"description": prompt["description"], "messages": [{"role": "user", "content": {"type": "text", "text": TEXTS[name].format(file=file)}}]}
     if method == "tools/call":
         name, args = p.get("name"), p.get("arguments") or {}
         try:

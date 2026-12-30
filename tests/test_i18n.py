@@ -1,4 +1,5 @@
 """Every Russian string the app shows has an English and a Spanish translation that keeps its placeholders and citations."""
+
 import ast
 import re
 import unittest
@@ -30,8 +31,13 @@ def scan():
             if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
                 docs.add(id(node.value))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and CYR.search(node.value) \
-                    and id(node) not in marked | docs and "i18n: ignore" not in lines[node.lineno - 1]:
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and CYR.search(node.value)
+                and id(node) not in marked | docs
+                and "i18n: ignore" not in lines[node.lineno - 1]
+            ):
                 loose.append(f"{path.name}:{node.lineno}: {node.value[:60]!r}")
     return msgids, loose
 
@@ -75,8 +81,8 @@ class Catalogs(unittest.TestCase):
             self.assertTrue(path.parent.name in ("kb", "en", "ru"), f"unexpected {path.relative_to(root)}")
 
     def test_language_choice(self):
-        self.assertEqual(i18n.pick("ru", "es-ES,es;q=0.9"), "ru")            # profile setting wins
-        self.assertEqual(i18n.pick("", "de-DE,es;q=0.8,en;q=0.5"), "es")     # first supported browser language
+        self.assertEqual(i18n.pick("ru", "es-ES,es;q=0.9"), "ru")  # profile setting wins
+        self.assertEqual(i18n.pick("", "de-DE,es;q=0.8,en;q=0.5"), "es")  # first supported browser language
         self.assertEqual(i18n.pick("", "de-DE"), "en")
 
 

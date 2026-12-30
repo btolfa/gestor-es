@@ -1,4 +1,5 @@
 """Sede import files: positions and encodings from the AEAT «diseños de registro». Run: python3 -m unittest tests.test_sede -v"""
+
 import unittest
 
 from gestor import sede, tax
@@ -6,7 +7,7 @@ from tests.test_tax import client, expense, invoice, setup
 
 
 def at(rec: str, pos: int, length: int = 17) -> str:
-    return rec[pos - 1:pos - 1 + length]
+    return rec[pos - 1 : pos - 1 + length]
 
 
 def forms(con, s, modelo):
@@ -56,27 +57,27 @@ class FilesTest(unittest.TestCase):
         t = sede.file_303(self.s, f).decode("iso-8859-1")
         self.assertEqual(len(t), 328 + 1581 + 1017 + 823 + 18)
         self.assertTrue(t.startswith("<T303020263T0000><AUX>") and t.endswith("</T303020263T0000>"))
-        p1, p3 = t[328:328 + 1581], t[328 + 1581:328 + 1581 + 1017]
-        self.assertEqual(at(p1, 13, 1), "C")                     # negative before 4T: a compensar
-        self.assertEqual(at(p1, 730), "00000000000021000")       # [29] cuota deducible interior, 210.00 €
-        self.assertEqual(at(p1, 1019), "N0000000000021000")      # [46]
-        self.assertEqual(at(p3, 12), "00000000000100000")        # [59] servicios UE
-        self.assertEqual(at(p3, 216, 5), "10000")                # [65] 100 %
-        self.assertEqual(at(p3, 408), "N0000000000021000")       # [71]
+        p1, p3 = t[328 : 328 + 1581], t[328 + 1581 : 328 + 1581 + 1017]
+        self.assertEqual(at(p1, 13, 1), "C")  # negative before 4T: a compensar
+        self.assertEqual(at(p1, 730), "00000000000021000")  # [29] cuota deducible interior, 210.00 €
+        self.assertEqual(at(p1, 1019), "N0000000000021000")  # [46]
+        self.assertEqual(at(p3, 12), "00000000000100000")  # [59] servicios UE
+        self.assertEqual(at(p3, 216, 5), "10000")  # [65] 100 %
+        self.assertEqual(at(p3, 408), "N0000000000021000")  # [71]
         self.assertEqual((at(p1, 109, 9), at(p1, 127, 4)), ("223222  2", "2000"))  # flags outside 4T: no prorrata, 390, volumen
-        self.assertEqual(at(p3, 425, 1), " ")                    # there is activity
-        self.assertEqual(t[328 + 1581 + 1017 + 22:328 + 1581 + 1017 + 56].strip(), "")  # no IBAN unless refund
+        self.assertEqual(at(p3, 425, 1), " ")  # there is activity
+        self.assertEqual(t[328 + 1581 + 1017 + 22 : 328 + 1581 + 1017 + 56].strip(), "")  # no IBAN unless refund
 
     def test_303_4t_refund_carries_iban(self):
         f = forms(self.con, self.s, "303")["4T"]
         t = sede.file_303(self.s, f).decode("iso-8859-1")
-        did = t[328 + 1581 + 1017:328 + 1581 + 1017 + 823]
+        did = t[328 + 1581 + 1017 : 328 + 1581 + 1017 + 823]
         self.assertEqual(at(t[328:], 13, 1), "D")
         self.assertEqual((at(t[328:], 115, 2), at(t[328:], 128, 1)), ("22", "2"))  # 4T: prorrata especial no, 390 not exonerated
         self.assertEqual(at(did, 23, 34).strip(), "ES9121000418450200051332")
         self.assertEqual(at(did, 194, 1), "1")
         lt = sede.file_303(dict(self.s, iban="LT12 1000 0111 0100 1000"), f).decode("iso-8859-1")
-        self.assertEqual(lt[328 + 1581 + 1017 + 193], "2")       # SEPA outside Spain
+        self.assertEqual(lt[328 + 1581 + 1017 + 193], "2")  # SEPA outside Spain
 
     def test_130_casillas(self):
         f = forms(self.con, self.s, "130")["3T"]
@@ -86,9 +87,9 @@ class FilesTest(unittest.TestCase):
         r = t[328:928]
         self.assertEqual(at(r, 13, 1), "I")
         self.assertEqual((at(r, 23, 60).strip(), at(r, 83, 20).strip()), ("PETROV", "IVAN"))
-        self.assertEqual(int(at(r, 143)), box["03"])             # [03] rendimiento neto
-        self.assertEqual(at(r, 381), at(r, 415))                 # [17] = [19] without a complementaria
-        self.assertEqual(int(at(r, 415)), f["result"])           # [19]
+        self.assertEqual(int(at(r, 143)), box["03"])  # [03] rendimiento neto
+        self.assertEqual(at(r, 381), at(r, 415))  # [17] = [19] without a complementaria
+        self.assertEqual(int(at(r, 415)), f["result"])  # [19]
 
     def test_349_records(self):
         self.con.execute("UPDATE clients SET tax_id = '123456789' WHERE country = 'DE'")  # number without prefix: country from client
@@ -119,20 +120,21 @@ class FilesTest(unittest.TestCase):
         p1, p5 = t[328:1478], t[1478:2278]
         p6, p10 = t[2278:3078], t[3078:4428]
         self.assertEqual((at(p1, 13, 1), at(p1, 983, 2), at(p5, 13, 2), at(p5, 117, 1)), ("I", "17", "12", "1"))
-        self.assertEqual(int(at(p5, 15)), 28000_00)               # [02] ingresos: 4 × (6 000 + 1 000)
-        self.assertEqual(int(at(p6, 648)), 28000_00)              # [08] total rendimientos netos
-        self.assertEqual(int(at(p10, 825)), 6720_00)              # [19] 24 %
+        self.assertEqual(int(at(p5, 15)), 28000_00)  # [02] ingresos: 4 × (6 000 + 1 000)
+        self.assertEqual(int(at(p6, 648)), 28000_00)  # [08] total rendimientos netos
+        self.assertEqual(int(at(p10, 825)), 6720_00)  # [19] 24 %
         self.assertEqual(int(at(p10, 876)) + int(at(p10, 893)), 6720_00)  # [22] + [23]
-        self.assertEqual(int(at(p10, 1233)), f["result"])         # [43]
+        self.assertEqual(int(at(p10, 1233)), f["result"])  # [43]
 
     def test_151_credits_voluntary_210(self):
-        s = dict(self.s, beckham_first_year="2026", residence=[{"from": "2025-01-01", "region": "valencia"}],
-                 irnr_paid={"2026-1T": 3000_00, "2026-2T": 4000_00})
+        s = dict(
+            self.s, beckham_first_year="2026", residence=[{"from": "2025-01-01", "region": "valencia"}], irnr_paid={"2026-1T": 3000_00, "2026-2T": 4000_00}
+        )
         f = next(f for _, fs in tax.forms(self.con, s, 2026) for f in fs if f["modelo"] == "151")
-        self.assertEqual(f["result"], 6720_00 - 7000_00)          # refund, not 6 720 € to pay
+        self.assertEqual(f["result"], 6720_00 - 7000_00)  # refund, not 6 720 € to pay
         p10 = sede.file_151(s, f).decode("iso-8859-1")[3078:4428]
         self.assertEqual((int(at(p10, 1080)), int(at(p10, 1131))), (7000_00, 7000_00))  # [34] and Epígrafe B [37]
-        self.assertEqual(at(p10, 1233), "N0000000000028000")      # [43] −280,00 €
+        self.assertEqual(at(p10, 1233), "N0000000000028000")  # [43] −280,00 €
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Rendering helpers whose mistakes would corrupt data, and the HTTP guards. Run: python3 -m unittest tests.test_web -v"""
+
 import io
 import tempfile
 import unittest
@@ -11,8 +12,15 @@ from gestor.web import make_app, ru_dates
 
 def call(app, method, path, host="127.0.0.1:8765", body=b"", ctype="application/x-www-form-urlencoded"):
     seen = {}
-    env = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": "", "HTTP_HOST": host, "CONTENT_TYPE": ctype,
-           "CONTENT_LENGTH": str(len(body)), "wsgi.input": io.BytesIO(body)}
+    env = {
+        "REQUEST_METHOD": method,
+        "PATH_INFO": path,
+        "QUERY_STRING": "",
+        "HTTP_HOST": host,
+        "CONTENT_TYPE": ctype,
+        "CONTENT_LENGTH": str(len(body)),
+        "wsgi.input": io.BytesIO(body),
+    }
     out = b"".join(app(env, lambda status, headers: seen.update(status=status, headers=dict(headers))))
     return seen["status"], seen["headers"], out
 
@@ -62,8 +70,7 @@ class HttpGuards(unittest.TestCase):
         """The expense row is updated before the receipt file is written; if the write fails, the update is rolled back."""
         (self.data / "receipts").write_text("not a folder")  # writing the receipt will fail
         sep = b"--b"
-        fields = {"date": "2026-03-01", "supplier": "Changed", "category": "software", "vat_kind": "domestic",
-                  "base": "10", "vat_rate": "21"}
+        fields = {"date": "2026-03-01", "supplier": "Changed", "category": "software", "vat_kind": "domestic", "base": "10", "vat_rate": "21"}
         body = b"".join(sep + f'\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items())
         body += sep + b'\r\nContent-Disposition: form-data; name="receipt"; filename="r.pdf"\r\n\r\n%PDF\r\n' + sep + b"--\r\n"
         with self.assertRaises(OSError):
@@ -73,11 +80,15 @@ class HttpGuards(unittest.TestCase):
 
 class DatesTest(unittest.TestCase):
     def test_text_is_dmy_but_inputs_and_textareas_stay_iso(self):
-        html = ('<p>до 2026-10-20</p><input type=date value="2026-10-20"><a href="/x?d=2026-10-20">2026-10-20</a>'
-                '<textarea name=notes>оплата 2026-10-01</textarea><p>ref 12026-10-201</p>')
-        self.assertEqual(ru_dates(html),
-                         '<p>до 20.10.2026</p><input type=date value="2026-10-20"><a href="/x?d=2026-10-20">20.10.2026</a>'
-                         '<textarea name=notes>оплата 2026-10-01</textarea><p>ref 12026-10-201</p>')
+        html = (
+            '<p>до 2026-10-20</p><input type=date value="2026-10-20"><a href="/x?d=2026-10-20">2026-10-20</a>'
+            "<textarea name=notes>оплата 2026-10-01</textarea><p>ref 12026-10-201</p>"
+        )
+        self.assertEqual(
+            ru_dates(html),
+            '<p>до 20.10.2026</p><input type=date value="2026-10-20"><a href="/x?d=2026-10-20">20.10.2026</a>'
+            "<textarea name=notes>оплата 2026-10-01</textarea><p>ref 12026-10-201</p>",
+        )
 
 
 class NumberTest(unittest.TestCase):

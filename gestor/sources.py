@@ -1,4 +1,5 @@
 """Legal sources registry: gestor/sources/*.json (id → entry). Every rule shown in the UI cites ids from here."""
+
 import json
 import re
 from pathlib import Path
@@ -8,11 +9,24 @@ from . import i18n
 from .i18n import N_
 
 DIR = Path(__file__).parent / "sources"
-DOMAINS = {"iva": N_("IVA и счета"), "irpf": "IRPF autónomo", "beckham": N_("Режим Beckham"), "reta": "RETA",
-           "sl": "Sociedad Limitada", "proc": N_("Сроки, штрафы, Verifactu"), "visas": N_("Виза и резидентство")}
+DOMAINS = {
+    "iva": N_("IVA и счета"),
+    "irpf": "IRPF autónomo",
+    "beckham": N_("Режим Beckham"),
+    "reta": "RETA",
+    "sl": "Sociedad Limitada",
+    "proc": N_("Сроки, штрафы, Verifactu"),
+    "visas": N_("Виза и резидентство"),
+}
 STATUS = {"verified": N_("прямо в источнике"), "interpretation": N_("толкование gestor"), "disputed": N_("спорно")}
-KINDS = {"law": N_("закон"), "regulation": N_("регламент или приказ"), "eu": N_("право ЕС"), "aeat": N_("разъяснение AEAT"),
-         "tgss": N_("разъяснение TGSS"), "practice": N_("практика")}
+KINDS = {
+    "law": N_("закон"),
+    "regulation": N_("регламент или приказ"),
+    "eu": N_("право ЕС"),
+    "aeat": N_("разъяснение AEAT"),
+    "tgss": N_("разъяснение TGSS"),
+    "practice": N_("практика"),
+}
 
 
 def _no_dup_keys(pairs):
@@ -42,8 +56,10 @@ SOURCES = load()
 
 def for_year(ids, year: int) -> list:
     """Drop sources whose valid_from/valid_to do not overlap `year` (e.g. the 2025 RETA order in a 2026 form)."""
+
     def ok(e):
         return not e or (e.get("valid_from", "0000") <= f"{year}-12-31" and e.get("valid_to", "9999") >= f"{year}-01-01")
+
     return [i for i in ids if ok(SOURCES.get(i))]
 
 
