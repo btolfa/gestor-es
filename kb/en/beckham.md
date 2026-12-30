@@ -5,6 +5,7 @@
 Update date: 2026-10-08. Tax years 2025 and 2026. All statements were checked against primary sources (BOE, AEAT Sede, DGT), except those marked as UNVERIFIED.
 
 Main sources:
+
 - LIRPF art. 93 (consolidated, BOE): https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764&tn=1&p=20260101
 - RIRPF arts. 113–120 (RD 439/2007, wording of RD 1008/2023): https://www.boe.es/buscar/doc.php?id=BOE-A-2023-24841 ; AEAT summary: https://sede.agenciatributaria.gob.es/Sede/irpf/novedades-impuesto/novedades-normativa-2023/principales-novedades-real-decreto-1008-diciembre.html
 - Orden HFP/1338/2023 (modelos 151 and 149): https://www.boe.es/eli/es/o/2023/12/13/hfp1338
@@ -206,6 +207,7 @@ G.33 = 2 400,00
 G.43 = 14 256,00 − 2 400,00 = 11 856,00 to pay (strict: 12 000,00)
 RETA 3 600 €: paid, but it does not reduce the tax. Effective IRPF burden: 23,8 % of turnover.
 ```
+
 For comparison (indicative; the calculation is on the knowledge base page on the autónomo's IRPF): under simplified direct estimation, the base would be ≈ 60 000 − 6 000 − 3 600 − 7 % hard-to-justify expenses (≤ 2 000) ≈ 48 400 € and it would be taxed with the progressive scale and the personal minimum. At about 50 k€, the result is comparable to or lower than Beckham. When the regime is being chosen, the engine must show both figures.
 
 ## Deadlines and modelos

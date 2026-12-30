@@ -3,6 +3,7 @@
 Fecha de actualización: 2026-10-08. Ejercicios fiscales 2025 y 2026. Todas las afirmaciones se han comprobado en fuentes primarias (BOE, sede AEAT, DGT), salvo las marcadas como UNVERIFIED.
 
 Fuentes principales:
+
 - LIRPF art. 93 (consolidado, BOE): https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764&tn=1&p=20260101
 - RIRPF arts. 113–120 (RD 439/2007, redacción del RD 1008/2023): https://www.boe.es/buscar/doc.php?id=BOE-A-2023-24841 ; resumen de la AEAT: https://sede.agenciatributaria.gob.es/Sede/irpf/novedades-impuesto/novedades-normativa-2023/principales-novedades-real-decreto-1008-diciembre.html
 - Orden HFP/1338/2023 (modelos 151 y 149): https://www.boe.es/eli/es/o/2023/12/13/hfp1338
@@ -204,6 +205,7 @@ G.33 = 2 400,00
 G.43 = 14 256,00 − 2 400,00 = 11 856,00 a ingresar (estricta: 12 000,00)
 RETA 3 600 €: pagada, pero no reduce el impuesto. Carga efectiva de IRPF: 23,8 % de la facturación.
 ```
+
 Para comparar (orientativo; el cálculo está en la página de la base de conocimiento sobre el IRPF del autónomo): en estimación directa simplificada, la base sería ≈ 60 000 − 6 000 − 3 600 − 7 % gastos de difícil justificación (≤ 2 000) ≈ 48 400 € y tributaría con la escala progresiva y el mínimo personal. Con unos 50 k€, el resultado es comparable o inferior al de Beckham. Al elegir el régimen, el motor debe mostrar ambas cifras.
 
 ## Plazos y modelos

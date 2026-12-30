@@ -7,6 +7,7 @@ local fast = new Mapping<String, Step> {
     ["betterleaks"] = Builtins.betterleaks
     ["ruff"] = Builtins.ruff
     ["ruff-format"] = Builtins.ruff_format
+    ["rumdl"] = Builtins.rumdl
 }
 
 // The whole project: the push hook, `mise run check` and CI.
