@@ -3,6 +3,7 @@ import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtin
 
 // Seconds on changed files: the commit hook.
 local fast = new Mapping<String, Step> {
+    ["arbitre"] = Builtins.arbitre
     ["ruff"] = Builtins.ruff
     ["ruff-format"] = Builtins.ruff_format
 }
