@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "forkProcessing": "enabled",
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "0.25.0 has no macOS arm64 build",
+      "matchPackageNames": [
+        "/lychee/"
+      ],
+      "allowedVersions": "!/0\\.25\\.0$/"
+    },
+    {
+      "description": "hk is pinned in mise.toml and in the two URLs of hk.pkl; move them together",
+      "matchPackageNames": [
+        "/(^|/)hk$/"
+      ],
+      "groupName": "hk"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^hk\\.pkl$/"
+      ],
+      "matchStrings": [
+        "hk/releases/download/v(?<currentValue>[\\d.]+)/hk@[\\d.]+#"
+      ],
+      "depNameTemplate": "jdx/hk",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "autoReplaceStringTemplate": "hk/releases/download/v{{{newValue}}}/hk@{{{newValue}}}#"
+    }
+  ]
+}
