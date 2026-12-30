@@ -1,0 +1,11 @@
+timeout = 20
+max_retries = 2
+max_concurrency = 8
+
+# These answer people but not scripts. Check them by hand in the January review.
+exclude = [
+  '^https://www\.iberley\.es/', # 403
+  '^https://www\.poderjudicial\.es/search/', # 403
+  '^https://petete\.tributos\.hacienda\.gob\.es/', # timeouts and 502
+  '^https://www\.agenciatributaria\.es/static_files/', # certificate of the Spanish state root (FNMT), not trusted everywhere
+]
