@@ -4,6 +4,7 @@ hk = "2.19.0"
 pkl = "0.33.2"
 ruff = "0.17.8"
 arbitre = "3.2.0"
+betterleaks = "2.0.3"
 
 [tasks.setup]
 description = "Install the git hooks"

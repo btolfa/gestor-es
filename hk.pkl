@@ -4,12 +4,16 @@ import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtin
 // Seconds on changed files: the commit hook.
 local fast = new Mapping<String, Step> {
     ["arbitre"] = Builtins.arbitre
+    ["betterleaks"] = Builtins.betterleaks
     ["ruff"] = Builtins.ruff
     ["ruff-format"] = Builtins.ruff_format
 }
 
 // The whole project: the push hook, `mise run check` and CI.
 local all = (fast) {
+    ["betterleaks-history"] {
+        check = "betterleaks git --log-level=warn --redact --no-banner ."
+    }
     ["unittest"] {
         check = "python3 -W ignore -m unittest tests.test_web tests.test_mcp tests.test_sede tests.test_sources tests.test_tax tests.test_i18n"
     }
