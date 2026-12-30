@@ -4,7 +4,7 @@ gestor runs on your machine and answers only on 127.0.0.1 / localhost. Your book
 
 ## Report a vulnerability
 
-Use GitHub's private reporting: **Security → Report a vulnerability** on https://github.com/gestor-es/gestor-es. Do not open a public issue.
+Use GitHub's private reporting: **Security → Report a vulnerability** on https://github.com/btolfa/gestor-es. Do not open a public issue.
 
 Never attach real tax data, databases, receipts, NIE/NIF, IBAN or bank statements to a report or an issue. Reproduce with the demo profile or made-up data.
 
