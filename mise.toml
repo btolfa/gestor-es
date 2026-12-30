@@ -1,0 +1,16 @@
+# Dev tools for local checks, git hooks and CI. The app itself needs only python3 (3.12+), so Python is not pinned here.
+[tools]
+hk = "2.19.0"
+pkl = "0.33.2"
+
+[tasks.setup]
+description = "Install the git hooks"
+run = "hk install --mise"
+
+[tasks.check]
+description = "Run every check, the same set CI runs"
+run = "hk check --all"
+
+[tasks.fix]
+description = "Apply the safe automatic fixes"
+run = "hk fix --all"
