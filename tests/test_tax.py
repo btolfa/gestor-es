@@ -1,4 +1,5 @@
 """Engine checks against the worked examples in kb/*.md. Run: python3 -m unittest tests.test_tax -v"""
+
 import unittest
 from datetime import date
 from decimal import Decimal as D
@@ -16,21 +17,27 @@ def setup(kind="autonomo", **settings):
 
 
 def client(con, country, business=1):
-    return con.execute("INSERT INTO clients(name, tax_id, country, is_business) VALUES (?,?,?,?)",
-                       (f"C-{country}-{business}", f"ID{country}{business}", country, business)).lastrowid
+    return con.execute(
+        "INSERT INTO clients(name, tax_id, country, is_business) VALUES (?,?,?,?)", (f"C-{country}-{business}", f"ID{country}{business}", country, business)
+    ).lastrowid
 
 
 def invoice(con, cid, day, amount, treatment, vat=0, irpf=0, number=None):
     n = number or (con.execute("SELECT count(*) FROM invoices").fetchone()[0] + 1)
-    iid = con.execute("""INSERT INTO invoices(series, number, issue_date, client_id, treatment, vat_rate, irpf_rate)
-                         VALUES ('A', ?, ?, ?, ?, ?, ?)""", (n, day, cid, treatment, vat, irpf)).lastrowid
-    con.execute("INSERT INTO invoice_lines(invoice_id, description, quantity, unit_price_cents) VALUES (?, 'x', 1, ?)",
-                (iid, parse_money(amount)))
+    iid = con.execute(
+        """INSERT INTO invoices(series, number, issue_date, client_id, treatment, vat_rate, irpf_rate)
+                         VALUES ('A', ?, ?, ?, ?, ?, ?)""",
+        (n, day, cid, treatment, vat, irpf),
+    ).lastrowid
+    con.execute("INSERT INTO invoice_lines(invoice_id, description, quantity, unit_price_cents) VALUES (?, 'x', 1, ?)", (iid, parse_money(amount)))
 
 
 def expense(con, day, amount, category="other", vat_kind="none", vat="0", irpf_pct=100, vat_pct=100):
-    con.execute("""INSERT INTO expenses(date, supplier, category, vat_kind, base_cents, vat_cents, deductible_pct, vat_deductible_pct)
-                   VALUES (?, 'S', ?, ?, ?, ?, ?, ?)""", (day, category, vat_kind, parse_money(amount), parse_money(vat), irpf_pct, vat_pct))
+    con.execute(
+        """INSERT INTO expenses(date, supplier, category, vat_kind, base_cents, vat_cents, deductible_pct, vat_deductible_pct)
+                   VALUES (?, 'S', ?, ?, ?, ?, ?, ?)""",
+        (day, category, vat_kind, parse_money(amount), parse_money(vat), irpf_pct, vat_pct),
+    )
 
 
 def year_2025_example(con):
@@ -61,10 +68,10 @@ class IrpfGeneral(unittest.TestCase):
         con, s = setup(residence=[{"from": "2020-01-01", "region": "valencia"}])
         year_2025_example(con)
         invoice(con, client(con, "US"), "2024-06-01", "40000", "extra_eu", number=99)
-        f100 = [f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100"][0]
+        f100 = next(f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100")
         self.assertEqual(f100["result"], 1253805)  # nothing filed → nothing credited
         con.execute("INSERT INTO filings(modelo, year, period, filed_on, amount_cents) VALUES ('130', 2025, '1T', '2025-04-15', 239400)")
-        f100 = [f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100"][0]
+        f100 = next(f for f in tax.forms(con, s, 2025)[-1][1] if f["modelo"] == "100")
         self.assertEqual(f100["result"], 1253805 - 239400)
 
     def test_asturias_published_fixed_quota(self):
@@ -79,8 +86,7 @@ class IrpfGeneral(unittest.TestCase):
         self.assertEqual(tax.low_income_reduction(con, s, 2025), 0)  # no 2024 data → conservative
 
     def test_region_by_days(self):
-        s = dict(db.DEFAULT_SETTINGS, residence=[{"from": "2024-01-01", "region": "valencia"},
-                                                 {"from": "2027-03-01", "region": "asturias"}])
+        s = dict(db.DEFAULT_SETTINGS, residence=[{"from": "2024-01-01", "region": "valencia"}, {"from": "2027-03-01", "region": "asturias"}])
         self.assertEqual(tax.region_for_year(s, 2027), "asturias")
         s["residence"][1]["from"] = "2027-10-01"
         self.assertEqual(tax.region_for_year(s, 2027), "valencia")
@@ -114,12 +120,15 @@ class Beckham(unittest.TestCase):
 class Iva(unittest.TestCase):
     def test_303_1t_2026_example(self):
         """kb/iva-facturacion.md example 11: result 147,00 €."""
-        con, s = setup()
+        con, _s = setup()
         invoice(con, client(con, "DE"), "2026-01-20", "3000", "eu_b2b")
         invoice(con, client(con, "ES"), "2026-03-05", "2000", "es_b2b", vat=21, irpf=7)
         invoice(con, client(con, "ES", 0), "2026-03-20", "500", "es_b2c", vat=21)
-        con.execute("INSERT INTO invoices(series, number, issue_date, client_id, currency, fx_rate, treatment) "
-                    "VALUES ('A', 50, '2026-02-10', ?, 'USD', 1.08, 'extra_eu')", (client(con, "US"),))
+        con.execute(
+            "INSERT INTO invoices(series, number, issue_date, client_id, currency, fx_rate, treatment) "
+            "VALUES ('A', 50, '2026-02-10', ?, 'USD', 1.08, 'extra_eu')",
+            (client(con, "US"),),
+        )
         con.execute("INSERT INTO invoice_lines(invoice_id, description, unit_price_cents) VALUES (last_insert_rowid(), 'x', 500000)")
         expense(con, "2026-01-05", "300", "rent", "domestic", "63")
         expense(con, "2026-01-06", "1500", "equipment", "domestic", "315")
@@ -132,7 +141,7 @@ class Iva(unittest.TestCase):
 
     def test_partial_deduction_keeps_full_base(self):
         """kb/iva-facturacion.md: vehicle lease 400 + 84, 50 % → base 400, cuota deducible 42."""
-        con, s = setup()
+        con, _s = setup()
         expense(con, "2026-01-05", "400", "travel", "domestic", "84", vat_pct=50)
         c = tax.form_303(con, 2026, 1, 0)[0]["c"]
         self.assertEqual((c["28"], c["29"]), (40000, 4200))
@@ -214,8 +223,7 @@ class Sociedad(unittest.TestCase):
 
 class Money(unittest.TestCase):
     def test_parse_money(self):
-        self.assertEqual([parse_money(x) for x in ("1.000", "1,000", "1.234,56", "1234.5", "10,5", "")],
-                         [100000, 100000, 123456, 123450, 1050, 0])
+        self.assertEqual([parse_money(x) for x in ("1.000", "1,000", "1.234,56", "1234.5", "10,5", "")], [100000, 100000, 123456, 123450, 1050, 0])
         with self.assertRaises(ValueError):
             parse_money("nan")
         with self.assertRaises(ValueError):
@@ -257,6 +265,7 @@ class WarningsYears(unittest.TestCase):
             @classmethod
             def today(cls):
                 return on
+
         con, s = setup(kind)
         with mock.patch.object(tax, "date", Fixed):
             return [w for w in tax.warnings(con, s, on.year) if w.startswith("Verifactu")]
@@ -272,7 +281,9 @@ class WarningsYears(unittest.TestCase):
         self.assertEqual(len(w), 1)
         self.assertTrue(w[0].startswith("Verifactu для autónomos обязателен с 01.07.2027."), w[0])
         self.assertIn("перенос на 10.2028", w[0])
-        self.assertTrue(self.verifactu("sl", date(2027, 1, 1))[0].startswith("Verifactu для SL (плательщиков Impuesto sobre Sociedades) обязателен с 01.01.2027."))
+        self.assertTrue(
+            self.verifactu("sl", date(2027, 1, 1))[0].startswith("Verifactu для SL (плательщиков Impuesto sobre Sociedades) обязателен с 01.01.2027.")
+        )
 
     def test_reta_year_without_tables_says_which_year_was_used(self):
         con, s = setup(reta_base=95098, reta_start="2020-01-01")
@@ -286,7 +297,7 @@ class Holidays(unittest.TestCase):
         """Art. 30.5 Ley 39/2015: 31.12.2028 is a Sunday and 01.01.2029 a national holiday → Tuesday 02.01.2029."""
         self.assertEqual(tax.deadline("RETA", 2027, 0), "2029-01-02")
         self.assertEqual(tax.business_day(date(2028, 4, 30)), date(2028, 5, 2))  # SL libros: Sunday, then 1 May
-        self.assertEqual(tax.business_day(date(2026, 4, 3)), date(2026, 4, 6))   # Viernes Santo 2026 (BOE-A-2025-23702)
+        self.assertEqual(tax.business_day(date(2026, 4, 3)), date(2026, 4, 6))  # Viernes Santo 2026 (BOE-A-2025-23702)
         self.assertEqual(tax.business_day(date(2026, 10, 12)), date(2026, 10, 13))
 
     def test_working_days_and_aeat_calendar_dates_stay(self):
@@ -295,7 +306,6 @@ class Holidays(unittest.TestCase):
         self.assertEqual(tax.deadline("130", 2025, 4), "2026-01-30")
         self.assertEqual(tax.deadline("303", 2025, 1), "2025-04-21")
         self.assertEqual(tax.business_day(date(2026, 4, 2)), date(2026, 4, 2))  # Jueves Santo is not national
-
 
 
 class RegionScales(unittest.TestCase):
@@ -336,28 +346,76 @@ class Form390Rates(unittest.TestCase):
         invoice(con, es, "2026-08-10", "200", "es_b2c", vat=4)
         invoice(con, es, "2026-11-10", "300", "es_b2c", vat=21)
         invoice(con, es, "2026-11-11", "100", "es_b2c", vat=10)
-        for day, amount, category, kind, vat, rate in (("2026-01-05", "200", "software", "domestic", "42", 21),
-                                                       ("2026-04-05", "100", "software", "domestic", "10", 10),
-                                                       ("2026-04-06", "5000", "equipment", "reverse_eu", "1050", 21),
-                                                       ("2026-07-05", "300", "software", "reverse_eu", "63", 21),
-                                                       ("2026-10-05", "4000", "equipment", "domestic", "840", 21)):
+        for day, amount, category, kind, vat, rate in (
+            ("2026-01-05", "200", "software", "domestic", "42", 21),
+            ("2026-04-05", "100", "software", "domestic", "10", 10),
+            ("2026-04-06", "5000", "equipment", "reverse_eu", "1050", 21),
+            ("2026-07-05", "300", "software", "reverse_eu", "63", 21),
+            ("2026-10-05", "4000", "equipment", "domestic", "840", 21),
+        ):
             expense(con, day, amount, category, kind, vat)
             con.execute("UPDATE expenses SET vat_rate = ? WHERE id = last_insert_rowid()", (rate,))
         iva = tax.iva_year(con, s, 2026)
         f = tax.form_390(con, 2026, iva)
         box = {b[0]: b[2] for b in f["boxes"]}
         self.assertEqual(len(box), len(f["boxes"]))  # one box per casilla, no shared range labels like «01–06»
-        self.assertEqual(box, {
-            "01": 20000, "02": 800, "03": 60000, "04": 6000, "05": 130000, "06": 27300,
-            "25": 500000, "26": 105000, "551": 30000, "552": 6300, "33": 740000, "34": 145400, "47": 145400,
-            "605": 20000, "606": 4200, "603": 10000, "604": 1000, "48": 30000, "49": 5200,
-            "613": 400000, "614": 84000, "50": 400000, "51": 84000,
-            "633": 500000, "634": 105000, "58": 500000, "59": 105000,
-            "637": 30000, "638": 6300, "597": 30000, "598": 6300,
-            "64": 200500, "65": -55100, "84": -55100, "86": -55100, "95": 21600, "98": 76700, "99": 210000, "108": 210000})
+        self.assertEqual(
+            box,
+            {
+                "01": 20000,
+                "02": 800,
+                "03": 60000,
+                "04": 6000,
+                "05": 130000,
+                "06": 27300,
+                "25": 500000,
+                "26": 105000,
+                "551": 30000,
+                "552": 6300,
+                "33": 740000,
+                "34": 145400,
+                "47": 145400,
+                "605": 20000,
+                "606": 4200,
+                "603": 10000,
+                "604": 1000,
+                "48": 30000,
+                "49": 5200,
+                "613": 400000,
+                "614": 84000,
+                "50": 400000,
+                "51": 84000,
+                "633": 500000,
+                "634": 105000,
+                "58": 500000,
+                "59": 105000,
+                "637": 30000,
+                "638": 6300,
+                "597": 30000,
+                "598": 6300,
+                "64": 200500,
+                "65": -55100,
+                "84": -55100,
+                "86": -55100,
+                "95": 21600,
+                "98": 76700,
+                "99": 210000,
+                "108": 210000,
+            },
+        )
         total = lambda k: sum(q["c"][k] for q in iva)
-        for b390, b303 in (("02", "03"), ("04", "06"), ("06", "09"), ("34", "27"), ("49", "29"), ("51", "31"), ("59", "39"),
-                           ("598", "37"), ("64", "45"), ("65", "46")):
+        for b390, b303 in (
+            ("02", "03"),
+            ("04", "06"),
+            ("06", "09"),
+            ("34", "27"),
+            ("49", "29"),
+            ("51", "31"),
+            ("59", "39"),
+            ("598", "37"),
+            ("64", "45"),
+            ("65", "46"),
+        ):
             self.assertEqual(box[b390], total(b303), b390)
         self.assertEqual(f["result"], sum(q["result"] for q in iva))
         self.assertEqual(f["notes"], [])

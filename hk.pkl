@@ -1,0 +1,45 @@
+amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtins.pkl"
+
+// Seconds on changed files: the commit hook.
+local fast = new Mapping<String, Step> {
+    ["arbitre"] = Builtins.arbitre
+    ["betterleaks"] = Builtins.betterleaks
+    ["ruff"] = Builtins.ruff
+    ["ruff-format"] = Builtins.ruff_format
+    ["rumdl"] = Builtins.rumdl
+}
+
+// The whole project: the push hook, `mise run check` and CI.
+local all = (fast) {
+    // Links inside the repository; `mise run links` checks the external ones every week.
+    ["lychee"] {
+        glob = List("**/*.md", "docs/**/*.html")
+        check = "lychee --offline --include-fragments --no-progress {{files}}"
+    }
+    ["betterleaks-history"] {
+        check = "betterleaks git --log-level=warn --redact --no-banner ."
+    }
+    ["unittest"] {
+        check = "python3 -W ignore -m unittest tests.test_web tests.test_mcp tests.test_sede tests.test_sources tests.test_tax tests.test_i18n"
+    }
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        // Worktrees share one git stash stack, so do not touch it.
+        stash = "none"
+        steps = fast
+    }
+    ["pre-push"] {
+        steps = all
+    }
+    ["check"] {
+        steps = all
+    }
+    ["fix"] {
+        fix = true
+        steps = all
+    }
+}

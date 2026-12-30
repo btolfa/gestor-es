@@ -1,0 +1,9 @@
+target-version = "py312"
+line-length = 160 # the code already uses wide lines
+
+[lint]
+extend-select = ["S"] # security, on top of Ruff's defaults
+
+[lint.per-file-ignores]
+"scripts/dr_extract.py" = ["S314"] # dev-only: parses the official AEAT workbook the developer downloaded
+"tests/test_mcp.py" = ["S608"] # column names are literals in the test

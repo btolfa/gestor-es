@@ -1,4 +1,5 @@
 """Money parsing/formatting, input validation and invoice amounts. All amounts are integer cents."""
+
 import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -29,7 +30,7 @@ def num(text, default="0") -> Decimal:
         d = Decimal((text or default).strip().replace(",", "."))
     except InvalidOperation:
         raise ValueError(_("не число: {text}").format(text=repr(text)))
-    if not d.is_finite() or abs(d) >= 10 ** 12:
+    if not d.is_finite() or abs(d) >= 10**12:
         raise ValueError(_("не число: {text}").format(text=repr(text)))
     return d
 
@@ -76,8 +77,13 @@ def invoice_amounts(con, inv) -> dict:
     vat_eur = pct(base_eur, inv["vat_rate"])
     irpf_eur = pct(base_eur, inv["irpf_rate"])
     return {
-        "base": base, "vat": vat, "irpf": irpf, "total": base + vat - irpf,
-        "base_eur": base_eur, "vat_eur": vat_eur, "irpf_eur": irpf_eur,
+        "base": base,
+        "vat": vat,
+        "irpf": irpf,
+        "total": base + vat - irpf,
+        "base_eur": base_eur,
+        "vat_eur": vat_eur,
+        "irpf_eur": irpf_eur,
         "total_eur": base_eur + vat_eur - irpf_eur,
     }
 
@@ -95,5 +101,4 @@ def invoice_number(inv) -> str:
     if not inv["number"]:
         return _("черновик")
     m = NUMBER_TOKEN.search(inv["series"])
-    return (inv["series"][:m.start()] + f"{inv['number']:0{len(m.group(1))}d}" + inv["series"][m.end():] if m
-            else f"{inv['series']}-{inv['number']:04d}")
+    return inv["series"][: m.start()] + f"{inv['number']:0{len(m.group(1))}d}" + inv["series"][m.end() :] if m else f"{inv['series']}-{inv['number']:04d}"

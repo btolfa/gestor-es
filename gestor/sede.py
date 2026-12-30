@@ -4,6 +4,7 @@ The JSON specs are extracted by scripts/dr_extract.py from the AEAT workbooks; p
 come from there, never typed by hand (the 349 has only a PDF, see file_349). A file is fixed-width ISO-8859-1 text.
 Importing a file is not filing: the user still validates, signs and keeps the justificante.
 """
+
 import json
 import re
 import unicodedata
@@ -101,6 +102,7 @@ def refund_account(s: dict) -> tuple[str, str]:
 
 # ---------- 130 ----------
 
+
 def file_130(s: dict, f: dict) -> bytes:
     page = spec("130")["pages"]["DR 13001"]
     box = {b[0]: b[2] for b in f["boxes"]}
@@ -116,23 +118,44 @@ def file_130(s: dict, f: dict) -> bytes:
 
 # ---------- 303 ----------
 
+
 def file_303(s: dict, f: dict) -> bytes:
     if f["year"] != DR303_YEAR:
-        raise ValueError(_("формат 303 есть только для {year} года; для {other} нужен свой diseño de registro")
-                         .format(year=DR303_YEAR, other=f["year"]))
+        raise ValueError(_("формат 303 есть только для {year} года; для {other} нужен свой diseño de registro").format(year=DR303_YEAR, other=f["year"]))
     pages = spec(f"303-{DR303_YEAR}")["pages"]
     c, q = dict(f["c"]), f["period"]
     last = q == "4T"
     r = c.get("71", 0)
     kind = "I" if r > 0 else "N" if r == 0 else ("D" if last and not f["carry_out"] else "C")
     p1 = dict(c)  # page 1 and page 3 take casillas by number; positions (flags) are per page and may collide
-    p1.update({13: kind, 14: nif(s), 23: latin(s.get("name", "")), 103: str(f["year"]), 107: q,
-               109: "2", 110: "2", 111: "3", 112: "2", 113: "2", 114: "2",           # flags: common territory, RG only
-               115: "2" if last else " ", 116: "2" if last else " ",                 # prorrata especial (Nota 6)
-               117: "2", 127: "2", 128: "2" if last else "0", 129: "0", 130: "0"})   # concurso, SII, 390, volumen, gasóleo
-    p3 = {**c, "65": "10000",                                                        # 100 % atribuible al Estado
-          425: "X" if not any(c.values()) else " "}                                  # sin actividad
-    iban, sepa = refund_account(s) if kind == "D" else ("", "0")                     # DID only for a refund
+    p1.update(
+        {
+            13: kind,
+            14: nif(s),
+            23: latin(s.get("name", "")),
+            103: str(f["year"]),
+            107: q,
+            109: "2",
+            110: "2",
+            111: "3",
+            112: "2",
+            113: "2",
+            114: "2",  # flags: common territory, RG only
+            115: "2" if last else " ",
+            116: "2" if last else " ",  # prorrata especial (Nota 6)
+            117: "2",
+            127: "2",
+            128: "2" if last else "0",
+            129: "0",
+            130: "0",
+        }
+    )  # concurso, SII, 390, volumen, gasóleo
+    p3 = {
+        **c,
+        "65": "10000",  # 100 % atribuible al Estado
+        425: "X" if not any(c.values()) else " ",
+    }  # sin actividad
+    iban, sepa = refund_account(s) if kind == "D" else ("", "0")  # DID only for a refund
     recs = [record(pages["DP30301"], p1), record(pages["DP30303"], p3), record(pages["DP303DID"], {23: iban, 194: sepa})]
     return wrap("303", f["year"], q, nif(s), recs)
 
@@ -140,6 +163,7 @@ def file_303(s: dict, f: dict) -> bytes:
 # ---------- 349 ----------
 # No workbook for the 349: positions from the AEAT «Anexo» PDF (DR_Anexo_349.pdf, registro tipo 1 + tipo 2 operador,
 # 500 bytes each). Rectification records (tipo 2 rectificaciones) are not built: the engine has no per-period link yet.
+
 
 def file_349(s: dict, f: dict) -> bytes:
     name, decl, y, q = latin(s.get("name", ""))[:40], nif(s).rjust(9, "0"), f["year"], f["period"]
@@ -159,8 +183,10 @@ def file_349(s: dict, f: dict) -> bytes:
             raise ValueError(_("349: сумма по «{who}» отрицательная — это rectificación, её gestor пока не выгружает").format(who=who))
         ops.append(f"2349{y}{decl}{' ' * 58}{country}{vat_id:<15}{latin(who)[:40]:<40}{clave}{base:013d}{' ' * 354}")
     phone = s.get("phone", "") if re.fullmatch(r"\d{9}", s.get("phone", "")) else "0" * 9
-    head = (f"1349{y}{decl}{name:<40} {phone}{name:<40}349{y}{q[0]}00001  {'0' * 13}{q}"  # numid: 349 + year + quarter + 00001
-            f"{len(ops):09d}{sum(op[-1] for op in f['ops']):015d}{'0' * 24}{' ' * 315}")
+    head = (
+        f"1349{y}{decl}{name:<40} {phone}{name:<40}349{y}{q[0]}00001  {'0' * 13}{q}"  # numid: 349 + year + quarter + 00001
+        f"{len(ops):09d}{sum(op[-1] for op in f['ops']):015d}{'0' * 24}{' ' * 315}"
+    )
     recs = [head] + ops
     if any(len(r) != 500 for r in recs):
         raise ValueError(_("349: запись не 500 знаков"))
@@ -182,20 +208,34 @@ def file_151(s: dict, f: dict) -> bytes:
     income, rn, cuota, withheld, r, y = box["B.02"], box["B.05 = F.17"], box["G.19"], box["G.33"], f["result"], f["year"]
     kind = "I" if r > 0 else "D" if r < 0 else "N"
     state, region = cuota - cuota // 2, cuota // 2
-    p1 = {13: kind, 14: nif(s), 23: latin(s.get("name", "")), 103: str(y), 107: "0A", 118: "X",  # [06] principal
-          109: s.get("sex", ""), 110: "".join(reversed(s["birth_date"].split("-"))) if s.get("birth_date") else None,  # [04], [05]
-          385: s.get("phone", ""), 983: CCAA.get(region_for_year(s, y))}  # [42] móvil; address: the Sede form asks
-    p5 = {13: "12" if s.get("activity_kind") == "profesional" else "10", 15: income, 66: max(rn, 0), 83: min(rn, 0),
-          100: withheld, 117: "1", 121: s.get("iae", "")}  # [11] epígrafe IAE
+    p1 = {
+        13: kind,
+        14: nif(s),
+        23: latin(s.get("name", "")),
+        103: str(y),
+        107: "0A",
+        118: "X",  # [06] principal
+        109: s.get("sex", ""),
+        110: "".join(reversed(s["birth_date"].split("-"))) if s.get("birth_date") else None,  # [04], [05]
+        385: s.get("phone", ""),
+        983: CCAA.get(region_for_year(s, y)),
+    }  # [42] móvil; address: the Sede form asks
+    p5 = {
+        13: "12" if s.get("activity_kind") == "profesional" else "10",
+        15: income,
+        66: max(rn, 0),
+        83: min(rn, 0),
+        100: withheld,
+        117: "1",
+        121: s.get("iae", ""),
+    }  # [11] epígrafe IAE
     p6 = {648: max(rn, 0), 665: withheld}  # B totals [08], [09]
-    p10 = {791: max(rn, 0), 825: cuota, 859: cuota, 876: state, 893: region,
-           1012: cuota, 1029: state, 1046: region, 1063: withheld, 1233: r}
+    p10 = {791: max(rn, 0), 825: cuota, 859: cuota, 876: state, 893: region, 1012: cuota, 1029: state, 1046: region, 1063: withheld, 1233: r}
     if box.get("G.34"):  # voluntary 210: [34] total, [37] Epígrafe B — placement after the residence year is disputed
         p10 |= {1080: box["G.34"], 1131: box["G.34"]}
     iban, sepa = refund_account(s) if kind == "D" else ("", "0")
     did = {14: "X" if iban else " ", 15: iban, 197: sepa}
-    recs = [record(pages[p], v) for p, v in
-            (("M15101000", p1), ("M15105000", p5), ("M15106000", p6), ("M15100000", p10), ("M151DID00", did))]
+    recs = [record(pages[p], v) for p, v in (("M15101000", p1), ("M15105000", p5), ("M15106000", p6), ("M15100000", p10), ("M151DID00", did))]
     return wrap("151", y, "0A", nif(s), recs)
 
 

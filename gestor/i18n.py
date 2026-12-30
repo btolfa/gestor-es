@@ -5,6 +5,7 @@
 
 Placeholders {name} and citations [[ids]] stay as they are in every translation (tests/test_i18n.py checks it).
 A missing translation falls back to Russian, and the test fails, so it never ships."""
+
 import json
 from contextvars import ContextVar
 from pathlib import Path
@@ -12,8 +13,7 @@ from pathlib import Path
 LANGS = {"en": "English", "ru": "Русский", "es": "Español"}
 DEFAULT = "en"
 DIR = Path(__file__).parent / "locale"
-CATALOG = {lang: {k: v for p in sorted((DIR / lang).glob("*.json")) for k, v in json.loads(p.read_text()).items()}
-           for lang in LANGS if lang != "ru"}
+CATALOG = {lang: {k: v for p in sorted((DIR / lang).glob("*.json")) for k, v in json.loads(p.read_text()).items()} for lang in LANGS if lang != "ru"}
 current = ContextVar("lang", default="ru")
 
 

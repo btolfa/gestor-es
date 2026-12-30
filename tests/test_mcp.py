@@ -1,4 +1,5 @@
 """MCP server: what Claude Code / Codex read and write must equal the engine and the web form. Run: python3 -m unittest tests.test_mcp -v"""
+
 import io
 import json
 import tempfile
@@ -40,12 +41,18 @@ class McpTest(unittest.TestCase):
         self.dir.cleanup()
 
     def test_casillas_and_file_equal_engine(self):
-        init, call, unknown = rpc(self.g,
-                                  {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
-                                  {"jsonrpc": "2.0", "method": "notifications/initialized"},
-                                  {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                                   "params": {"name": "declaration", "arguments": {"modelo": "303", "year": 2026, "period": "3T"}}},
-                                  {"jsonrpc": "2.0", "id": 3, "method": "server/discover"})
+        init, call, unknown = rpc(
+            self.g,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "declaration", "arguments": {"modelo": "303", "year": 2026, "period": "3T"}},
+            },
+            {"jsonrpc": "2.0", "id": 3, "method": "server/discover"},
+        )
         self.assertEqual(init["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual(unknown["error"]["code"], -32601)  # 2026-07-28 clients fall back to initialize on this
         d = call["result"]["structuredContent"]
@@ -55,23 +62,31 @@ class McpTest(unittest.TestCase):
         self.assertEqual(Path(d["sede_file"]).read_bytes(), sede.file_303(self.s, f))
 
     def test_unknown_return_is_a_tool_error(self):
-        (r,) = rpc(self.g, {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                            "params": {"name": "declaration", "arguments": {"modelo": "200", "year": 2026, "period": "0A"}}})
+        (r,) = rpc(
+            self.g,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "declaration", "arguments": {"modelo": "200", "year": 2026, "period": "0A"}},
+            },
+        )
         self.assertTrue(r["result"]["isError"])
 
     def test_no_profile_is_a_tool_error_and_creates_nothing(self):
         data = Path(self.dir.name) / "missing"
-        (r,) = rpc(Gestor(data, "main"), {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                          "params": {"name": "declarations", "arguments": {"year": 2026}}})
+        (r,) = rpc(Gestor(data, "main"), {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "declarations", "arguments": {"year": 2026}}})
         self.assertTrue(r["result"]["isError"])
         self.assertFalse(data.exists())
 
     def test_empty_profile_gets_no_amounts_and_no_late(self):
         db.connect(Path(self.dir.name) / "new.db").close()  # what the web interface leaves after the first visit
         g, y = Gestor(Path(self.dir.name), "new"), date.today().year  # this year always has a 4T still ahead and past deadlines
-        (lst, one) = rpc(g, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "declarations", "arguments": {"year": y}}},
-                         {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                          "params": {"name": "declaration", "arguments": {"modelo": "303", "year": y, "period": "4T"}}})
+        (lst, one) = rpc(
+            g,
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "declarations", "arguments": {"year": y}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "declaration", "arguments": {"modelo": "303", "year": y, "period": "4T"}}},
+        )
         d = lst["result"]["structuredContent"]
         self.assertEqual(d["profile_incomplete"], ["name", "tax_id", "activity_start"])
         self.assertTrue(d["declarations"])
@@ -95,8 +110,12 @@ class McpTest(unittest.TestCase):
         _, err = call(self.g, "profile_update", profile="sl", fields={"kind": "sl", "name": "Acme SL", "activity_start": "2026-13-01"})
         self.assertIn("2026-13-01", err)
         self.assertEqual(call(self.g, "profile", profile="sl")[0]["fields"]["name"], "")  # a rejected update writes nothing
-        d, _ = call(self.g, "profile_update", profile="sl",
-                    fields={"kind": "sl", "name": "Acme SL", "tax_id": "b12345678", "censo": ["303", "111"], "sl_emergente": True})
+        d, _ = call(
+            self.g,
+            "profile_update",
+            profile="sl",
+            fields={"kind": "sl", "name": "Acme SL", "tax_id": "b12345678", "censo": ["303", "111"], "sl_emergente": True},
+        )
         self.assertEqual(d["incomplete"], ["activity_start"])  # an SL needs its start date too: first period, 202
         d, err = call(self.g, "profile_update", profile="sl", fields={"activity_start": "2026-02-01"})
         self.assertIsNone(err)
@@ -110,13 +129,13 @@ class McpTest(unittest.TestCase):
 
     def test_issued_invoice_is_never_changed_or_deleted(self):
         cid = call(self.g, "client_save", name="Beta GmbH", country="DE", tax_id="DE123456789", address="Berlin")[0]["id"]
-        inv, err = call(self.g, "invoice_draft_save", client_id=cid, issue_date="2026-09-01",
-                        lines=[{"description": "Consulting", "quantity": 2, "price": "1000,00"}])
+        inv, err = call(
+            self.g, "invoice_draft_save", client_id=cid, issue_date="2026-09-01", lines=[{"description": "Consulting", "quantity": 2, "price": "1000,00"}]
+        )
         self.assertIsNone(err)
         self.assertEqual((inv["number"], inv["treatment"], inv["total_eur"]), (None, "eu_b2b", "2000,00"))
         self.con.execute("UPDATE invoices SET number = 1 WHERE id = ?", (inv["id"],))  # issued in the web interface
-        _, err = call(self.g, "invoice_draft_save", id=inv["id"], client_id=cid, issue_date="2026-09-01",
-                      lines=[{"description": "Other", "price": 1}])
+        _, err = call(self.g, "invoice_draft_save", id=inv["id"], client_id=cid, issue_date="2026-09-01", lines=[{"description": "Other", "price": 1}])
         self.assertIsNotNone(err)
         self.assertIsNotNone(call(self.g, "invoice_draft_delete", id=inv["id"])[1])
         self.assertEqual([l["description"] for l in db.invoice_lines(self.con, inv["id"])], ["Consulting"])
@@ -131,15 +150,29 @@ class McpTest(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT paid_date FROM invoices WHERE id = ?", (iid,)).fetchone()[0], "2026-09-20")
 
     def test_money_as_json_number_is_euros_not_a_thousands_group(self):
-        exp = lambda **kw: self.con.execute("SELECT base_cents, vat_cents FROM expenses WHERE id = ?",
-                                            (call(self.g, "expense_save", date="2026-03-01", supplier="S", category="software", **kw)[0]["id"],)).fetchone()
+        exp = lambda **kw: self.con.execute(
+            "SELECT base_cents, vat_cents FROM expenses WHERE id = ?",
+            (call(self.g, "expense_save", date="2026-03-01", supplier="S", category="software", **kw)[0]["id"],),
+        ).fetchone()
         self.assertEqual(tuple(exp(base=34.008, vat_rate=21)), (3401, 714))  # the form parser alone would read «34.008» as 34 008 €
         self.assertEqual(tuple(exp(base="34,01", vat_rate=21)), (3401, 714))
         self.assertIn("expected", call(self.g, "expense_save", date="2026-03-01", supplier="S", category="software", base=True)[1])
 
     def test_changing_one_field_keeps_the_rest(self):
-        eid = call(self.g, "expense_save", date="2026-03-02", supplier="Iberdrola", supplier_tax_id="A95758389", invoice_ref="F-7",
-                   category="home", base="100", vat_rate=21, deductible_pct=7, vat_deductible_pct=7, withheld=5)[0]["id"]
+        eid = call(
+            self.g,
+            "expense_save",
+            date="2026-03-02",
+            supplier="Iberdrola",
+            supplier_tax_id="A95758389",
+            invoice_ref="F-7",
+            category="home",
+            base="100",
+            vat_rate=21,
+            deductible_pct=7,
+            vat_deductible_pct=7,
+            withheld=5,
+        )[0]["id"]
         cols = "supplier_tax_id, invoice_ref, vat_cents, deductible_pct, vat_deductible_pct, withheld_cents"
         before = tuple(self.con.execute(f"SELECT {cols} FROM expenses WHERE id = ?", (eid,)).fetchone())
         call(self.g, "expense_save", id=eid, date="2026-03-05", supplier="Iberdrola", category="home", base="100")

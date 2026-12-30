@@ -1,0 +1,25 @@
+# Dev tools for local checks, git hooks and CI. The app itself needs only python3 (3.12+), so Python is not pinned here.
+[tools]
+hk = "2.19.0"
+pkl = "0.33.2"
+ruff = "0.17.8"
+lychee = "0.24.2" # 0.25.0 has no macOS arm64 build
+rumdl = "0.4.4"
+arbitre = "3.2.0"
+betterleaks = "2.0.3"
+
+[tasks.setup]
+description = "Install the git hooks"
+run = "hk install --mise"
+
+[tasks.check]
+description = "Run every check, the same set CI runs"
+run = "hk check --all"
+
+[tasks.fix]
+description = "Apply the safe automatic fixes"
+run = "hk fix --all"
+
+[tasks.links]
+description = "Check external links (network, about a minute)"
+run = "lychee --no-progress '**/*.md' 'docs/**/*.html' 'gestor/sources/*.json'"

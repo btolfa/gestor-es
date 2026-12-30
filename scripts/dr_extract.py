@@ -5,14 +5,14 @@ Dev-only, run when AEAT publishes a new DR:
     python3 scripts/dr_extract.py DR303e26v101.xlsx gestor/dr/303-2026.json --url <official url>
 The app never reads the workbook; it reads the JSON. Stdlib only.
 """
+
 import json
 import re
 import sys
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 
-NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
-      "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
 CONST = re.compile(r'^(?:Constante\s*)?"([^"]*)"(?:\.?\s*Nota \d+\.?)?\.?$')
 BOX = re.compile(r"\[\s*(\d{2,3})\s*\]")
 OWN = re.compile(r"[^\]\s] - \[\s*(\d{2,3})\s*\]")  # 130: «Directa - [03] … ([01] - [02])»; else (303) the last one
@@ -23,19 +23,19 @@ def sheets(path):
     ss = []
     if "xl/sharedStrings.xml" in z.namelist():
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", NS):
-            ss.append("".join(t.text or "" for t in si.iter("{%s}t" % NS["m"])))
+            ss.append("".join(t.text or "" for t in si.iter(f"{{{NS['m']}}}t")))
     wb = ET.fromstring(z.read("xl/workbook.xml"))
     rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
     for sh in wb.find("m:sheets", NS):
-        t = rels[sh.get("{%s}id" % NS["r"])].lstrip("/")
+        t = rels[sh.get(f"{{{NS['r']}}}id")].lstrip("/")
         rows = []
-        for row in ET.fromstring(z.read(t if t.startswith("xl/") else "xl/" + t)).iter("{%s}row" % NS["m"]):
+        for row in ET.fromstring(z.read(t if t.startswith("xl/") else "xl/" + t)).iter(f"{{{NS['m']}}}row"):
             cells = {}
             for c in row.findall("m:c", NS):
                 v = c.find("m:v", NS)
                 if v is None:
                     is_ = c.find("m:is", NS)
-                    val = "".join(x.text or "" for x in is_.iter("{%s}t" % NS["m"])) if is_ is not None else ""
+                    val = "".join(x.text or "" for x in is_.iter(f"{{{NS['m']}}}t")) if is_ is not None else ""
                 else:
                     val = ss[int(v.text)] if c.get("t") == "s" else v.text
                 cells[re.match(r"[A-Z]+", c.get("r")).group()] = re.sub(r"\s+", " ", val).strip()
@@ -62,9 +62,17 @@ def page(rows):
         content = r.get(col.get("Contenido", ""), "")
         desc = r.get(desc_col, "") if desc_col else ""
         m, boxes, own = CONST.match(content), BOX.findall(desc), OWN.search(desc)
-        fields.append({"pos": int(float(pos)), "len": int(float(ln)), "type": r.get(col["Tipo"], ""), "desc": desc,
-                       "const": m.group(1) if m else None, "content": content,
-                       "box": own.group(1) if own else (boxes[-1] if boxes else None)})
+        fields.append(
+            {
+                "pos": int(float(pos)),
+                "len": int(float(ln)),
+                "type": r.get(col["Tipo"], ""),
+                "desc": desc,
+                "const": m.group(1) if m else None,
+                "content": content,
+                "box": own.group(1) if own else (boxes[-1] if boxes else None),
+            }
+        )
     if not fields:
         return None
     end = max(f["pos"] + f["len"] - 1 for f in fields)

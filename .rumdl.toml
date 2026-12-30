@@ -1,0 +1,3 @@
+[global]
+# The knowledge base keeps long lines, bare source URLs and plain code blocks on purpose; some pages open without a title.
+disable = ["MD013", "MD034", "MD040", "MD041"]
